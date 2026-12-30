@@ -159,6 +159,107 @@ pub fn voices(lang: Lang) -> Vec<str> {
     }
 }
 
+pub fn voice_title(name: str) -> str {
+    if name == "eponine" { return "Eponine" }
+    if name == "eve" { return "Eve" }
+    if name == "jane" { return "Jane" }
+    if name == "mary" { return "Mary" }
+    if name == "itskxtlyn" { return "Itskxtlyn" }
+    if name == "candela" { return "Candela" }
+    if name == "borja" { return "Borja" }
+    if name == "chimera_female" { return "Female" }
+    if name == "chimera_male" { return "Male" }
+    if name == "chimera_child" { return "Child" }
+    name.clone()
+}
+
+pub fn lang_word(l: Lang) -> str { if l is .English { "english" } else { "spanish" } }
+
+pub fn tune_title(t: str) -> str {
+    if t == "joyful" { return "Joyful" }
+    if t == "somber" { return "Somber" }
+    if t == "playful" { return "Playful" }
+    if t == "gentle" { return "Gentle" }
+    if t == "dreamy" { return "Dreamy" }
+    if t == "twinkle" { return "Twinkle" }
+    t.clone()
+}
+
+pub fn dur_text(sec: f32) -> str {
+    let total: i64 = if sec <= 0.0 { 0 } else { sec.to_i64() }
+    let m = total / 60
+    let s = total % 60
+    if s < 10 { "$m:0$s" } else { "$m:$s" }
+}
+
+pub fn studio_voices(tab: Tab, lang: Lang) -> Vec<str> {
+    if tab is .Sing {
+        let out: Vec<str> = []
+        for name in SING_VOICES { out.push(name.clone()) }
+        return out
+    }
+    voices(lang)
+}
+
+pub fn gen_payload(tab: Tab, st: Studio, lang: Lang) -> str {
+    let text = native.quoted(st.text.trim())
+    let voice = native.quoted(st.voice)
+    let language = native.quoted(lang_word(lang))
+    if tab is .Sing {
+        "{\"lyrics\":$text,\"voice\":$voice,\"language\":$language,\"tune\":${native.quoted(st.tune)}}"
+    } else {
+        "{\"text\":$text,\"voice\":$voice,\"language\":$language}"
+    }
+}
+
+pub fn gen_args(tab: Tab, st: Studio, lang: Lang, seq: u64) -> str {
+    let url = if tab is .Sing { SING_URL } else { TTS_URL }
+    let name = if tab is .Sing { "sing-${seq + 1}.wav" } else { "speak-${seq + 1}.wav" }
+    "[${native.quoted(url)},${native.quoted(gen_payload(tab, st, lang))},${native.quoted(name)}]"
+}
+
+pub fn Studio.clip(st: Studio, id: u64) -> Clip {
+    if st.result.id == id { return st.result.clone() }
+    for c in st.recent {
+        if c.id == id { return c.clone() }
+    }
+    Clip {}
+}
+
+pub fn Studio.complete(mut st: Studio, tab: Tab, lang: Lang, ok: bool, body: str, id: u64) -> bool {
+    st.busy = false
+    let g: Generated = if ok { std.json.decode<Generated>(body) catch { _ => Generated {} } } else { Generated {} }
+    if !g.ok {
+        st.error = if g.error.len() > 0 { g.error.clone() } else { REACH }
+        return false
+    }
+    st.error = ""
+    if st.result.id != 0 {
+        let old = st.result.clone()
+        st.recent.push(move old)
+    }
+    st.result = Clip {
+        id
+        text: st.text.trim().clone()
+        voice: st.voice.clone()
+        tune: if tab is .Sing { st.tune.clone() } else { "" }
+        lang
+        dur: g.dur
+        uri: g.uri.clone()
+    }
+    true
+}
+
+pub fn State.clip(s: State, tab: Tab, id: u64) -> Clip {
+    if tab is .Speak { return s.speak.clip(id) }
+    if tab is .Sing { return s.sing.clip(id) }
+    if s.transcribe.result.id == id { return s.transcribe.result.clone() }
+    for c in s.transcribe.recent {
+        if c.id == id { return c.clone() }
+    }
+    Clip {}
+}
+
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
         .Show(tab) => {
@@ -175,6 +276,81 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             let names = voices(lang)
             if !names.contains(s.speak.voice.clone()) { s.speak.voice = names[0].clone() }
         }
+        .Text(tab, text) => {
+            if tab is .Speak { s.speak.text = move text } else { s.sing.text = move text }
+        }
+        .Voice(tab, voice) => {
+            if tab is .Speak { s.speak.voice = move voice } else { s.sing.voice = move voice }
+            cmds.haptic(.Select)
+        }
+        .Tune(tune) => {
+            s.sing.tune = move tune
+            cmds.haptic(.Select)
+        }
+        .Go(tab) => {
+            if tab is .Speak {
+                if !s.speak.busy && s.speak.text.trim().len() > 0 {
+                    s.speak.busy = true
+                    s.speak.error = ""
+                    cmds.haptic(.Light)
+                    cmds.blur()
+                }
+            } else if tab is .Sing {
+                if !s.sing.busy && s.sing.text.trim().len() > 0 {
+                    s.sing.busy = true
+                    s.sing.error = ""
+                    cmds.haptic(.Light)
+                    cmds.blur()
+                }
+            }
+        }
+        .Done(tab, ok, body) => {
+            let id = s.seq + 1
+            let good = if tab is .Speak {
+                s.speak.complete(tab, s.lang, ok, body.clone(), id)
+            } else {
+                s.sing.complete(tab, s.lang, ok, body.clone(), id)
+            }
+            if good {
+                s.seq = id
+                cmds.haptic(.Success)
+            } else {
+                cmds.haptic(.Error)
+            }
+        }
+        .Play(tab, id) => {
+            let clip = s.clip(tab, id)
+            if clip.id == 0 || clip.uri.len() == 0 { return }
+            if s.playing == id {
+                s.playing = 0
+                s.play_at = 0.0
+                cmds.call("voice", "stop", "[]")
+                return
+            }
+            s.playing = id
+            s.play_at = 0.0
+            s.play_dur = clip.dur
+            cmds.call("voice", "play", "[${native.quoted(clip.uri)}]")
+        }
+        .StopPlay => {
+            if s.playing != 0 {
+                s.playing = 0
+                s.play_at = 0.0
+                cmds.call("voice", "stop", "[]")
+            }
+        }
+        .Player(body) => {
+            if s.playing == 0 { return }
+            let p: Playing = std.json.decode<Playing>(body) catch { _ => return }
+            if p.done {
+                s.playing = 0
+                s.play_at = 0.0
+                return
+            }
+            if !p.playing { return }
+            s.play_at = p.at
+            if p.dur > 0.0 { s.play_dur = p.dur }
+        }
         _ => {}
     }
 }
@@ -186,4 +362,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
         v.tab("sing", native.Tab { title: "Sing", symbol: "music.mic", icon: "sing.png" }, s.tab is .Sing, .Show(.Sing)) { v => studio_page(s, .Sing, mut v, look) }
         v.tab("transcribe", native.Tab { title: "Transcribe", symbol: "mic.fill", icon: "transcribe.png" }, s.tab is .Transcribe, .Show(.Transcribe)) { v => transcribe_page(s, mut v, look) }
     }
+    if s.speak.busy { v.call("speak-call", "voice", "generate", gen_args(.Speak, s.speak, s.lang, s.seq), { move r => .Done(.Speak, r.ok, r.body.clone()) }) }
+    if s.sing.busy { v.call("sing-call", "voice", "generate", gen_args(.Sing, s.sing, s.lang, s.seq), { move r => .Done(.Sing, r.ok, r.body.clone()) }) }
+    v.listen("player", "voice", "player", "[]", { move r => .Player(r.body.clone()) })
 }
