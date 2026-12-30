@@ -1,0 +1,211 @@
+namespace app
+
+test "speak generates and shows the clip" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "Hello from the lab")
+    assert t.text("tabs/speak/page/scroll/body/text-block/text-head/count") == "18 / 2000"
+    t.tap("tabs/speak/page/scroll/body/go")
+    assert t.app.state.speak.busy
+    assert t.text("tabs/speak/page/scroll/body/go") == "Generating…"
+    assert t.has("tabs/speak/page/scroll/body/working")
+    let args = t.called("voice", "generate")
+    assert args.contains("http://192.168.1.21:5000/generate")
+    assert args.contains("Hello from the lab")
+    assert args.contains("speak-1.wav")
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/speak-1.wav\",\"dur\":2.5}")
+    assert !t.app.state.speak.busy
+    assert t.app.state.speak.result.text == "Hello from the lab"
+    assert t.app.state.speak.result.dur == 2.5
+    assert t.has("tabs/speak/page/scroll/body/result")
+    assert t.text("tabs/speak/page/scroll/body/result/say") == "Hello from the lab"
+    assert t.text("tabs/speak/page/scroll/body/result/top/time") == "0:00 / 0:02"
+}
+
+test "sing uses the sing endpoint and keeps the tune" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.open_tab("tabs/sing")
+    t.type_text("tabs/sing/page/scroll/body/text-block/text", "Twinkle twinkle little star")
+    t.tap("tabs/sing/page/scroll/body/tunes-block/tunes/tune-twinkle")
+    assert t.app.state.sing.tune == "twinkle"
+    t.tap("tabs/sing/page/scroll/body/go")
+    let args = t.called("voice", "generate")
+    assert args.contains("http://192.168.1.21:5003/sing")
+    assert args.contains("Twinkle twinkle little star")
+    assert args.contains("chimera_female")
+    assert args.contains("twinkle")
+    assert t.text("tabs/sing/page/scroll/body/go") == "Singing…"
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/sing-1.wav\",\"dur\":9.0}")
+    assert t.app.state.sing.result.tune == "twinkle"
+    assert t.text("tabs/sing/page/scroll/body/result/meta") == "Female · English · Twinkle"
+}
+
+test "a failed generate shows why and keeps the text" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "Hi")
+    t.tap("tabs/speak/page/scroll/body/go")
+    t.reply("voice", 200, "{\"ok\":false,\"error\":\"text too long (max 2000 characters)\"}")
+    assert t.app.state.speak.text == "Hi"
+    assert !t.app.state.speak.busy
+    assert t.has("tabs/speak/page/scroll/body/failed")
+    assert t.text("tabs/speak/page/scroll/body/failed/error-text/why") == "text too long (max 2000 characters)"
+    assert t.text("tabs/speak/page/scroll/body/go") == "Generate"
+    t.tap("tabs/speak/page/scroll/body/failed/error-actions/retry")
+    assert t.app.state.speak.busy
+}
+
+test "an unreachable service shows the reach message" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "Hi")
+    t.tap("tabs/speak/page/scroll/body/go")
+    t.reply("voice", 500, "")
+    assert t.text("tabs/speak/page/scroll/body/failed/error-text/why") == "Couldn't reach Voice Lab at 192.168.1.21. Check you're on the home Wi-Fi."
+}
+
+test "blank text and double taps do not start a call" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.tap("tabs/speak/page/scroll/body/go")
+    assert !t.app.state.speak.busy
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "   ")
+    t.tap("tabs/speak/page/scroll/body/go")
+    assert !t.app.state.speak.busy
+}
+
+test "a generate reply lands after switching tabs" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "Background")
+    t.tap("tabs/speak/page/scroll/body/go")
+    t.open_tab("tabs/sing")
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/speak-1.wav\",\"dur\":1.0}")
+    assert !t.app.state.speak.busy
+    assert t.app.state.speak.result.text == "Background"
+    t.open_tab("tabs/speak")
+    assert t.has("tabs/speak/page/scroll/body/result")
+}
+
+test "changing inputs while busy does not restart the call" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "Hello")
+    t.tap("tabs/speak/page/scroll/body/go")
+    let first = t.called("voice", "generate")
+    t.tap("tabs/speak/page/scroll/body/voices-block/voices/voice-jane")
+    assert t.app.state.speak.voice == "jane"
+    t.tap("tabs/speak/page/scroll/body/go")
+    assert t.app.state.speak.busy
+    assert t.called("voice", "generate") == first
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/speak-1.wav\",\"dur\":1.0}")
+    assert t.app.state.speak.result.voice == "eve"
+    assert t.app.state.speak.result.text == "Hello"
+}
+
+test "play asks the service and follows the player status" {
+    let clip = Clip { id: 7, text: "Hi there", voice: "eve", lang: .English, dur: 4.0, uri: "file:///cache/speak-1.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: clip } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/result/top/play")
+    assert t.app.state.playing == 7
+    assert t.called("voice", "play").contains("file:///cache/speak-1.wav")
+    t.emit("voice", "player", "{\"playing\":true,\"at\":1.0,\"dur\":4.0,\"done\":false}")
+    assert t.app.state.play_at == 1.0
+    assert t.text("tabs/speak/page/scroll/body/result/top/time") == "0:01 / 0:04"
+    t.emit("voice", "player", "{\"playing\":false,\"at\":4.0,\"dur\":4.0,\"done\":true}")
+    assert t.app.state.playing == 0
+    t.tap("tabs/speak/page/scroll/body/result/top/play")
+    assert t.app.state.playing == 7
+    t.tap("tabs/speak/page/scroll/body/result/top/play")
+    assert t.app.state.playing == 0
+    assert t.called("voice", "stop") == "[]"
+}
+
+test "a new clip moves the old result into recent" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "One")
+    t.tap("tabs/speak/page/scroll/body/go")
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/speak-1.wav\",\"dur\":1.0}")
+    t.tap("tabs/speak/page/scroll/body/go")
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/speak-2.wav\",\"dur\":2.0}")
+    assert t.app.state.speak.result.id == 2
+    assert t.app.state.speak.recent.len() == 1
+    assert t.app.state.speak.recent[0].id == 1
+    assert t.has("tabs/speak/page/scroll/body/recent/row-1")
+    assert t.text("tabs/speak/page/toast/toast-text/toast-title") == "Clip ready"
+}
+
+test "opening a recent clip makes it the result" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let two = Clip { id: 2, text: "Second", voice: "eve", lang: .English, dur: 2.0, uri: "file:///cache/b.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: two, recent: [one] } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/recent/row-1/line/open-1")
+    assert t.app.state.speak.result.id == 1
+    assert t.app.state.speak.recent[0].id == 2
+}
+
+test "delete offers undo and undo restores" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: one } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/result/actions/more")
+    assert t.has("tabs/speak/page/scroll/body/result/more-actions/delete")
+    t.tap("tabs/speak/page/scroll/body/result/more-actions/delete")
+    assert t.app.state.speak.result.id == 0
+    assert t.app.state.snap.ok
+    assert t.text("tabs/speak/page/toast/toast-text/toast-title") == "Clip deleted"
+    assert t.has("tabs/speak/page/toast/undo")
+    t.tap("tabs/speak/page/toast/undo")
+    assert t.app.state.speak.result.id == 1
+    assert !t.app.state.snap.ok
+    assert !t.has("tabs/speak/page/toast")
+}
+
+test "deleting a recent clip can be undone" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", recent: [one] } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/recent/row-1/line/more-1")
+    t.tap("tabs/speak/page/scroll/body/recent/row-1/actions/delete-1")
+    assert t.app.state.speak.recent.len() == 0
+    t.tap("tabs/speak/page/toast/undo")
+    assert t.app.state.speak.recent.len() == 1
+    assert t.app.state.speak.recent[0].id == 1
+}
+
+test "the undo snapshot expires with the toast" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: one } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/result/actions/more")
+    t.tap("tabs/speak/page/scroll/body/result/more-actions/delete")
+    t.wait(4100.0)
+    assert !t.app.state.snap.ok
+    assert !t.has("tabs/speak/page/toast")
+}
+
+test "a delete while playing stops the audio" {
+    let clip = Clip { id: 3, text: "Song", voice: "chimera_female", lang: .English, tune: "joyful", dur: 3.0, uri: "file:///cache/c.wav" }
+    let t = native.Test.open<State, Msg>(State { tab: .Sing, sing: Studio { voice: "chimera_female", result: clip } }, draw, on)
+    t.tap("tabs/sing/page/scroll/body/result/top/play")
+    assert t.app.state.playing == 3
+    t.tap("tabs/sing/page/scroll/body/result/actions/more")
+    t.tap("tabs/sing/page/scroll/body/result/more-actions/delete")
+    assert t.app.state.playing == 0
+    assert t.called("voice", "stop") == "[]"
+}
+
+test "share sends the clip to the share sheet" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: one } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/result/actions/share")
+    assert t.called("voice", "share").contains("file:///cache/a.wav")
+    assert t.called("voice", "share").contains("audio/wav")
+}
+
+test "switching tabs stops playback" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 4.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: one } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/result/top/play")
+    assert t.app.state.playing == 1
+    t.open_tab("tabs/sing")
+    assert t.app.state.playing == 0
+    assert t.called("voice", "stop") == "[]"
+}
+
+test "the counter counts characters, not bytes" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "canción")
+    assert t.text("tabs/speak/page/scroll/body/text-block/text-head/count") == "7 / 2000"
+}

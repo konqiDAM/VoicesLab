@@ -1,16 +1,30 @@
 namespace app
 
-test "a tap counts" {
+test "the app opens on Speak with three tabs" {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
-    assert t.text("page/line/count") == "0"
-    t.tap("page/tap")
-    t.tap("page/tap")
-    assert t.text("page/line/count") == "2"
-    assert t.called("haptics", "play") == "[\"light\"]"
+    assert t.app.state.tab is .Speak
+    assert t.text("tabs/speak/page/scroll/body/head/title") == "Speak"
+    t.open_tab("tabs/sing")
+    assert t.app.state.tab is .Sing
+    assert t.text("tabs/sing/page/scroll/body/head/title") == "Sing"
+    t.open_tab("tabs/transcribe")
+    assert t.app.state.tab is .Transcribe
+    assert t.text("tabs/transcribe/page/scroll/body/head/title") == "Transcribe"
 }
 
-test "dark mode changes the page" {
+test "the language choice fixes the voice" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    assert t.app.state.speak.voice == "eve"
+    t.tap("tabs/speak/page/scroll/body/head/lang/es")
+    assert t.app.state.lang is .Spanish
+    assert t.app.state.speak.voice == "candela"
+    t.tap("tabs/speak/page/scroll/body/head/lang/en")
+    assert t.app.state.lang is .English
+    assert t.app.state.speak.voice == "eponine"
+}
+
+test "dark mode changes the page colour" {
     let light = native.Test.open<State, Msg>(State {}, draw, on)
     let dark = native.Test.open_in<State, Msg>(State {}, native.Env { dark: true }, draw, on)
-    assert light.prop("page", "backgroundColor") != dark.prop("page", "backgroundColor")
+    assert light.prop("tabs/speak/page", "backgroundColor") != dark.prop("tabs/speak/page", "backgroundColor")
 }

@@ -1,0 +1,72 @@
+namespace app
+
+@derive(Copy, Eq)
+pub struct Look {
+    pub paper: native.Color
+    pub card: native.Color
+    pub card_high: native.Color
+    pub ink: native.Color
+    pub soft: native.Color
+    pub line: native.Color
+    pub outline: native.Color
+    pub primary: native.Color
+    pub on_primary: native.Color
+    pub primary_container: native.Color
+    pub on_primary_container: native.Color
+    pub error: native.Color
+    pub on_error: native.Color
+    pub error_container: native.Color
+    pub on_error_container: native.Color
+    pub success: native.Color
+    pub inverse: native.Color
+    pub inverse_ink: native.Color
+    pub inverse_primary: native.Color
+}
+
+pub fn Look.of(dark: bool) -> Look {
+    if dark {
+        Look {
+            paper: native.rgb(0x131318)
+            card: native.rgb(0x1F1F25)
+            card_high: native.rgb(0x2A2A31)
+            ink: native.rgb(0xE4E1E9)
+            soft: native.rgb(0xC7C5D0)
+            line: native.rgb(0x46464F)
+            outline: native.rgb(0x91909A)
+            primary: native.rgb(0xC0C1FF)
+            on_primary: native.rgb(0x2A249B)
+            primary_container: native.rgb(0x433CA6)
+            on_primary_container: native.rgb(0xE0E0FF)
+            error: native.rgb(0xF2B8B5)
+            on_error: native.rgb(0x601410)
+            error_container: native.rgb(0x8C1D18)
+            on_error_container: native.rgb(0xF9DEDC)
+            success: native.rgb(0x7DDA94)
+            inverse: native.rgb(0xE4E1E9)
+            inverse_ink: native.rgb(0x303036)
+            inverse_primary: native.rgb(0x4F46E5)
+        }
+    } else {
+        Look {
+            paper: native.rgb(0xFDFBFF)
+            card: native.rgb(0xF1EFF7)
+            card_high: native.rgb(0xE9E7F0)
+            ink: native.rgb(0x1B1B21)
+            soft: native.rgb(0x46464F)
+            line: native.rgb(0xC7C5D0)
+            outline: native.rgb(0x767680)
+            primary: native.rgb(0x4F46E5)
+            on_primary: native.rgb(0xFFFFFF)
+            primary_container: native.rgb(0xE0E0FF)
+            on_primary_container: native.rgb(0x1B1464)
+            error: native.rgb(0xB3261E)
+            on_error: native.rgb(0xFFFFFF)
+            error_container: native.rgb(0xF9DEDC)
+            on_error_container: native.rgb(0x410E0B)
+            success: native.rgb(0x1E7B34)
+            inverse: native.rgb(0x303036)
+            inverse_ink: native.rgb(0xF1EFF7)
+            inverse_primary: native.rgb(0xC0C1FF)
+        }
+    }
+}

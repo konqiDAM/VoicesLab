@@ -31,6 +31,14 @@
     "plugins": [
       "blood-native",
       [
+        "expo-audio",
+        {
+          "microphonePermission": "Voice Lab records your voice to transcribe it.",
+          "recordAudioAndroid": true,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",

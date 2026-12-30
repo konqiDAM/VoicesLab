@@ -1,0 +1,57 @@
+namespace app
+
+@derive(Copy, Eq)
+pub enum Glyph { Play, Pause, Share, More, Trash, Copy, Refresh, Check, Close, Stop, Alert, Keyboard, Mic, Speaker, Music }
+
+pub fn icon(mut v: native.View<Msg>, key: str, g: Glyph, color: native.Color, size: f32) {
+    let stroke = native.Shape { fill: .None, stroke: .Current, stroke_width: 1.75, stroke_cap: .Round, stroke_join: .Round }
+    let solid = native.Shape { fill: .Current }
+    v.svg(key, native.Svg { width: size, height: size, vb_width: 24.0, vb_height: 24.0, color }, native.Style {}) { v =>
+        match g {
+            .Play => v.path("p1", "M8 5.5v13l11-6.5z", solid)
+            .Pause => {
+                v.rect("p1", 7.0, 5.5, 3.5, 13.0, 1.0, 1.0, solid)
+                v.rect("p2", 13.5, 5.5, 3.5, 13.0, 1.0, 1.0, solid)
+            }
+            .More => {
+                v.circle("p1", 12.0, 5.0, 1.7, solid)
+                v.circle("p2", 12.0, 12.0, 1.7, solid)
+                v.circle("p3", 12.0, 19.0, 1.7, solid)
+            }
+            .Stop => v.rect("p1", 6.0, 6.0, 12.0, 12.0, 2.0, 2.0, solid)
+            .Share => {
+                v.circle("p1", 18.0, 5.0, 2.5, stroke)
+                v.circle("p2", 6.0, 12.0, 2.5, stroke)
+                v.circle("p3", 18.0, 19.0, 2.5, stroke)
+                v.path("p4", "M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6", stroke)
+            }
+            .Trash => v.path("p1", "M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5.5M14 11v5.5", stroke)
+            .Copy => {
+                v.rect("p1", 9.0, 9.0, 11.0, 11.0, 2.0, 2.0, stroke)
+                v.path("p2", "M5 15V6a2 2 0 0 1 2-2h9", stroke)
+            }
+            .Refresh => v.path("p1", "M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5", stroke)
+            .Check => v.path("p1", "M5 12.5l4.5 4.5L19 7", stroke)
+            .Close => v.path("p1", "M6 6l12 12M18 6L6 18", stroke)
+            .Alert => {
+                v.circle("p1", 12.0, 12.0, 9.0, stroke)
+                v.path("p2", "M12 7.5V13", stroke)
+                v.circle("p3", 12.0, 16.6, 0.7, solid)
+            }
+            .Keyboard => {
+                v.rect("p1", 3.0, 6.0, 18.0, 12.0, 2.0, 2.0, stroke)
+                v.path("p2", "M7 10h.01M11 10h.01M15 10h.01M7 14h10", stroke)
+            }
+            .Mic => {
+                v.rect("p1", 9.0, 3.0, 6.0, 11.0, 3.0, 3.0, stroke)
+                v.path("p2", "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7", stroke)
+            }
+            .Speaker => v.path("p1", "M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4zM15.5 8.8a4.5 4.5 0 0 1 0 6.4M18.2 6.2a8 8 0 0 1 0 11.6", stroke)
+            .Music => {
+                v.path("p1", "M9 18V5l11-2v13", stroke)
+                v.circle("p2", 6.5, 18.0, 2.5, stroke)
+                v.circle("p3", 17.5, 16.0, 2.5, stroke)
+            }
+        }
+    }
+}

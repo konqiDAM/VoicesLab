@@ -1,44 +1,716 @@
 namespace app
 
+pub const TTS_URL: str = "http://192.168.1.21:5000/generate"
+pub const SING_URL: str = "http://192.168.1.21:5003/sing"
+pub const STT_URL: str = "http://192.168.1.21:5002/transcribe"
+pub const MIME_WAV: str = "audio/wav"
+pub const REACH: str = "Couldn't reach Voice Lab at 192.168.1.21. Check you're on the home Wi-Fi."
+pub const SPEAK_LIMIT: u32 = 2000
+pub const SING_LIMIT: u32 = 1000
+pub const TUNES: [str; 6] = ["joyful", "somber", "playful", "gentle", "dreamy", "twinkle"]
+pub const SING_VOICES: [str; 3] = ["chimera_female", "chimera_male", "chimera_child"]
+
+@derive(Copy, Eq, std.Json)
+pub enum Tab { Speak, Sing, Transcribe }
+
+@derive(Copy, Eq, std.Json)
+pub enum Lang { English, Spanish }
+
+@derive(Copy, Eq, std.Json)
+pub enum Phase { Idle, Ask, Starting, Recording, Stopping, Processing, Result, Failed, Manual }
+
+@derive(Eq, std.Json)
+pub struct Clip {
+    id: u64 = 0
+    text: str = ""
+    voice: str = ""
+    tune: str = ""
+    lang: Lang = .English
+    dur: f32 = 0.0
+    uri: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Studio {
+    text: str = ""
+    voice: str = ""
+    tune: str = "joyful"
+    busy: bool = false
+    error: str = ""
+    result: Clip = Clip {}
+    recent: Vec<Clip> = []
+    job: str = ""
+    job_text: str = ""
+    job_voice: str = ""
+    job_tune: str = ""
+    job_lang: Lang = .English
+}
+
+@derive(Eq, std.Json)
+pub struct Voice {
+    phase: Phase = .Idle
+    elapsed: u64 = 0
+    allowed: bool = false
+    denied: bool = false
+    error: str = ""
+    recording: str = ""
+    result: Clip = Clip {}
+    recent: Vec<Clip> = []
+    manual: str = ""
+}
+
+@derive(Eq, std.Json, std.Default)
+pub struct Snapshot {
+    ok: bool = false
+    tab: Tab = .Speak
+    was_result: bool = false
+    clip: Clip = Clip {}
+}
+
+@derive(Eq, std.Json)
+pub struct Generated {
+    ok: bool = false
+    uri: str = ""
+    dur: f32 = 0.0
+    error: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Heard {
+    ok: bool = false
+    text: str = ""
+    dur: f32 = 0.0
+    error: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Started {
+    ok: bool = false
+    uri: str = ""
+    denied: bool = false
+    error: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Playing {
+    playing: bool = false
+    at: f32 = 0.0
+    dur: f32 = 0.0
+    done: bool = false
+}
+
 @derive(Eq, std.Json)
 pub struct State {
-    taps: u64 = 0
+    tab: Tab = .Speak
+    lang: Lang = .English
+    speak: Studio = Studio { voice: "eve" }
+    sing: Studio = Studio { voice: "chimera_female" }
+    transcribe: Voice = Voice {}
+    playing: u64 = 0
+    play_at: f32 = 0.0
+    play_dur: f32 = 0.0
+    menu: u64 = 0
+    seq: u64 = 0
+    toast: str = ""
+    toast_note: str = ""
+    toast_seq: u64 = 0
+    snap: Snapshot = Snapshot {}
 }
 
 @derive(Eq)
-pub enum Msg { Tap }
+pub enum Msg {
+    Show(Tab)
+    Lang(Lang)
+    Text(Tab, str)
+    Voice(Tab, str)
+    Tune(str)
+    Go(Tab)
+    Done(Tab, bool, str)
+    Open(Tab, u64)
+    Play(Tab, u64)
+    StopPlay
+    Player(str)
+    Menu(u64)
+    Share(Tab, u64)
+    Delete(Tab, u64)
+    Undo
+    ToastEnd(u64)
+    Mic
+    Allow
+    AskNo
+    RecStarted(bool, str)
+    Tick
+    StopRec
+    RecStopped(bool, str)
+    TransDone(bool, str)
+    CancelRec
+    KeepRec
+    DiscardRec
+    Retry
+    TypeInstead
+    ManualText(str)
+    ManualSave
+    ManualCancel
+    Copy(u64)
+    Regenerate
+    TransEdit(str)
+    OpenSettings
+}
+
+pub fn voices(lang: Lang) -> Vec<str> {
+    match lang {
+        .English => ["eponine", "eve", "jane", "mary", "itskxtlyn"]
+        .Spanish => ["candela", "borja"]
+    }
+}
+
+pub fn voice_title(name: str) -> str {
+    if name == "eponine" { return "Eponine" }
+    if name == "eve" { return "Eve" }
+    if name == "jane" { return "Jane" }
+    if name == "mary" { return "Mary" }
+    if name == "itskxtlyn" { return "Itskxtlyn" }
+    if name == "candela" { return "Candela" }
+    if name == "borja" { return "Borja" }
+    if name == "chimera_female" { return "Female" }
+    if name == "chimera_male" { return "Male" }
+    if name == "chimera_child" { return "Child" }
+    name.clone()
+}
+
+pub fn lang_word(l: Lang) -> str { if l is .English { "english" } else { "spanish" } }
+
+pub fn tune_title(t: str) -> str {
+    if t == "joyful" { return "Joyful" }
+    if t == "somber" { return "Somber" }
+    if t == "playful" { return "Playful" }
+    if t == "gentle" { return "Gentle" }
+    if t == "dreamy" { return "Dreamy" }
+    if t == "twinkle" { return "Twinkle" }
+    t.clone()
+}
+
+pub fn char_len(s: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if (b & 0xC0) != 0x80 { n += 1 }
+    }
+    n
+}
+
+pub fn dur_text(sec: f32) -> str {
+    let total: i64 = if sec <= 0.0 { 0 } else { sec.to_i64() }
+    let m = total / 60
+    let s = total % 60
+    if s < 10 { "$m:0$s" } else { "$m:$s" }
+}
+
+pub fn studio_voices(tab: Tab, lang: Lang) -> Vec<str> {
+    if tab is .Sing {
+        let out: Vec<str> = []
+        for name in SING_VOICES { out.push(name.clone()) }
+        return out
+    }
+    voices(lang)
+}
+
+pub fn gen_payload(tab: Tab, st: Studio, lang: Lang) -> str {
+    let text = native.quoted(st.text.trim())
+    let voice = native.quoted(st.voice)
+    let language = native.quoted(lang_word(lang))
+    if tab is .Sing {
+        "{\"lyrics\":$text,\"voice\":$voice,\"language\":$language,\"tune\":${native.quoted(st.tune)}}"
+    } else {
+        "{\"text\":$text,\"voice\":$voice,\"language\":$language}"
+    }
+}
+
+pub fn gen_args(tab: Tab, st: Studio, lang: Lang, seq: u64) -> str {
+    let url = if tab is .Sing { SING_URL } else { TTS_URL }
+    let name = if tab is .Sing { "sing-${seq + 1}.wav" } else { "speak-${seq + 1}.wav" }
+    "[${native.quoted(url)},${native.quoted(gen_payload(tab, st, lang))},${native.quoted(name)}]"
+}
+
+pub fn Studio.clip(st: Studio, id: u64) -> Clip {
+    if st.result.id == id { return st.result.clone() }
+    for c in st.recent {
+        if c.id == id { return c.clone() }
+    }
+    Clip {}
+}
+
+pub fn Studio.begin(mut st: Studio, tab: Tab, lang: Lang, seq: u64) {
+    st.job = gen_args(tab, st.clone(), lang, seq)
+    st.job_text = st.text.trim().clone()
+    st.job_voice = st.voice.clone()
+    st.job_tune = st.tune.clone()
+    st.job_lang = lang
+    st.busy = true
+    st.error = ""
+}
+
+pub fn Studio.complete(mut st: Studio, tab: Tab, ok: bool, body: str, id: u64) -> bool {
+    st.busy = false
+    let g: Generated = if ok { std.json.decode<Generated>(body) catch { _ => Generated {} } } else { Generated {} }
+    if !g.ok {
+        st.job = ""
+        st.error = if g.error.len() > 0 { g.error.clone() } else { REACH }
+        return false
+    }
+    st.error = ""
+    if st.result.id != 0 {
+        let old = st.result.clone()
+        st.recent.push(move old)
+    }
+    st.result = Clip {
+        id
+        text: st.job_text.clone()
+        voice: st.job_voice.clone()
+        tune: if tab is .Sing { st.job_tune.clone() } else { "" }
+        lang: st.job_lang
+        dur: g.dur
+        uri: g.uri.clone()
+    }
+    st.job = ""
+    true
+}
+
+pub fn Studio.open(mut st: Studio, id: u64) {
+    if id == 0 || st.result.id == id { return }
+    let found = Clip {}
+    for c in st.recent {
+        if c.id == id { found = c.clone() }
+    }
+    if found.id == 0 { return }
+    if st.result.id != 0 {
+        let old = st.result.clone()
+        st.recent.push(move old)
+    }
+    st.recent.retain { c => c.id != id }
+    st.result = move found
+}
+
+pub fn Studio.drop(mut st: Studio, id: u64) {
+    if id == 0 { return }
+    if st.result.id == id {
+        st.result = st.recent.pop() catch { _ => Clip {} }
+        return
+    }
+    st.recent.retain { c => c.id != id }
+}
+
+pub fn Studio.restore(mut st: Studio, clip: Clip, was_result: bool) {
+    if was_result {
+        if st.result.id != 0 {
+            let old = st.result.clone()
+            st.recent.push(move old)
+        }
+        st.result = clip.clone()
+    } else {
+        st.recent.push(clip.clone())
+    }
+}
+
+pub fn Voice.clip(v: Voice, id: u64) -> Clip {
+    if v.result.id == id { return v.result.clone() }
+    for c in v.recent {
+        if c.id == id { return c.clone() }
+    }
+    Clip {}
+}
+
+pub fn Voice.open(mut v: Voice, id: u64) {
+    if id == 0 || v.result.id == id { return }
+    let found = Clip {}
+    for c in v.recent {
+        if c.id == id { found = c.clone() }
+    }
+    if found.id == 0 { return }
+    if v.result.id != 0 {
+        let old = v.result.clone()
+        v.recent.push(move old)
+    }
+    v.recent.retain { c => c.id != id }
+    v.result = move found
+    v.phase = .Result
+}
+
+pub fn Voice.drop(mut v: Voice, id: u64) {
+    if id == 0 { return }
+    if v.result.id == id {
+        v.result = v.recent.pop() catch { _ => Clip {} }
+        if v.result.id == 0 { v.phase = .Idle }
+        return
+    }
+    v.recent.retain { c => c.id != id }
+}
+
+pub fn Voice.restore(mut v: Voice, clip: Clip, was_result: bool) {
+    if was_result {
+        if v.result.id != 0 {
+            let old = v.result.clone()
+            v.recent.push(move old)
+        }
+        v.result = clip.clone()
+        v.phase = .Result
+    } else {
+        v.recent.push(clip.clone())
+    }
+}
+
+pub fn State.say(mut s: State, title: str, note: str) {
+    s.toast = title.clone()
+    s.toast_note = note.clone()
+    s.toast_seq += 1
+    s.snap = Snapshot {}
+}
+
+pub fn State.is_result(s: State, tab: Tab, id: u64) -> bool {
+    if tab is .Speak { return s.speak.result.id == id }
+    if tab is .Sing { return s.sing.result.id == id }
+    s.transcribe.result.id == id
+}
+
+pub fn State.clip(s: State, tab: Tab, id: u64) -> Clip {
+    if tab is .Speak { return s.speak.clip(id) }
+    if tab is .Sing { return s.sing.clip(id) }
+    if s.transcribe.result.id == id { return s.transcribe.result.clone() }
+    for c in s.transcribe.recent {
+        if c.id == id { return c.clone() }
+    }
+    Clip {}
+}
+
+priv fn discard_rec(mut s: State, mut cmds: native.Cmds<Msg>) {
+    s.transcribe.phase = if s.transcribe.result.id != 0 { .Result } else { .Idle }
+    s.transcribe.elapsed = 0
+    s.transcribe.recording = ""
+    s.transcribe.error = ""
+    cmds.call("voice", "recordCancel", "[]")
+}
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
-        .Tap => {
-            s.taps += 1
+        .Show(tab) => {
+            if s.tab != tab && s.playing != 0 {
+                s.playing = 0
+                s.play_at = 0.0
+                cmds.call("voice", "stop", "[]")
+            }
+            s.tab = tab
+            s.menu = 0
+        }
+        .Lang(lang) => {
+            s.lang = lang
+            let names = voices(lang)
+            if !names.contains(s.speak.voice.clone()) { s.speak.voice = names[0].clone() }
+        }
+        .Text(tab, text) => {
+            if tab is .Speak { s.speak.text = move text } else { s.sing.text = move text }
+        }
+        .Voice(tab, voice) => {
+            if tab is .Speak { s.speak.voice = move voice } else { s.sing.voice = move voice }
+            cmds.haptic(.Select)
+        }
+        .Tune(tune) => {
+            s.sing.tune = move tune
+            cmds.haptic(.Select)
+        }
+        .Go(tab) => {
+            if tab is .Speak {
+                if !s.speak.busy && s.speak.text.trim().len() > 0 {
+                    s.speak.begin(.Speak, s.lang, s.seq)
+                    cmds.haptic(.Light)
+                    cmds.blur()
+                }
+            } else if tab is .Sing {
+                if !s.sing.busy && s.sing.text.trim().len() > 0 {
+                    s.sing.begin(.Sing, s.lang, s.seq)
+                    cmds.haptic(.Light)
+                    cmds.blur()
+                }
+            }
+        }
+        .Done(tab, ok, body) => {
+            let id = s.seq + 1
+            let good = if tab is .Speak {
+                s.speak.complete(tab, ok, body.clone(), id)
+            } else {
+                s.sing.complete(tab, ok, body.clone(), id)
+            }
+            if good {
+                s.seq = id
+                s.snap = Snapshot {}
+                let result = if tab is .Speak { s.speak.result.clone() } else { s.sing.result.clone() }
+                s.say("Clip ready", "${voice_title(result.voice)} · ${dur_text(result.dur)}")
+                cmds.haptic(.Success)
+            } else {
+                cmds.haptic(.Error)
+            }
+        }
+        .Play(tab, id) => {
+            let clip = s.clip(tab, id)
+            if clip.id == 0 || clip.uri.len() == 0 { return }
+            if s.playing == id {
+                s.playing = 0
+                s.play_at = 0.0
+                cmds.call("voice", "stop", "[]")
+                return
+            }
+            s.playing = id
+            s.play_at = 0.0
+            s.play_dur = clip.dur
+            cmds.call("voice", "play", "[${native.quoted(clip.uri)}]")
+        }
+        .StopPlay => {
+            if s.playing != 0 {
+                s.playing = 0
+                s.play_at = 0.0
+                cmds.call("voice", "stop", "[]")
+            }
+        }
+        .Player(body) => {
+            if s.playing == 0 { return }
+            let p: Playing = std.json.decode<Playing>(body) catch { _ => return }
+            if p.done {
+                s.playing = 0
+                s.play_at = 0.0
+                return
+            }
+            if !p.playing { return }
+            s.play_at = p.at
+            if p.dur > 0.0 { s.play_dur = p.dur }
+        }
+        .Open(tab, id) => {
+            if tab is .Speak { s.speak.open(id) } else if tab is .Sing { s.sing.open(id) } else { s.transcribe.open(id) }
+            s.menu = 0
+        }
+        .Menu(id) => {
+            s.menu = if s.menu == id { 0 } else { id }
+        }
+        .Share(tab, id) => {
+            let clip = s.clip(tab, id)
+            if clip.id == 0 { return }
+            if tab is .Transcribe {
+                cmds.share(clip.text)
+            } else {
+                cmds.call("voice", "share", "[${native.quoted(clip.uri)},${native.quoted(MIME_WAV)}]")
+            }
+            s.menu = 0
+        }
+        .Delete(tab, id) => {
+            let clip = s.clip(tab, id)
+            if clip.id == 0 { return }
+            let was = s.is_result(tab, id)
+            if tab is .Speak {
+                s.speak.drop(id)
+            } else if tab is .Sing {
+                s.sing.drop(id)
+            } else {
+                s.transcribe.drop(id)
+            }
+            if s.playing == id {
+                s.playing = 0
+                s.play_at = 0.0
+                cmds.call("voice", "stop", "[]")
+            }
+            s.menu = 0
+            s.say(if tab is .Transcribe { "Transcript deleted" } else { "Clip deleted" }, "Removed from Recent")
+            s.snap = Snapshot { ok: true, tab, was_result: was, clip: clip.clone() }
             cmds.haptic(.Light)
+        }
+        .Undo => {
+            if !s.snap.ok { return }
+            let snap = std.mem.take(mut s.snap)
+            if snap.tab is .Speak {
+                s.speak.restore(snap.clip.clone(), snap.was_result)
+            } else if snap.tab is .Sing {
+                s.sing.restore(snap.clip.clone(), snap.was_result)
+            } else {
+                s.transcribe.restore(snap.clip.clone(), snap.was_result)
+            }
+            s.snap = Snapshot {}
+            s.toast = ""
+            s.toast_note = ""
+        }
+        .ToastEnd(seq) => {
+            if seq == s.toast_seq {
+                s.toast = ""
+                s.toast_note = ""
+                s.snap = Snapshot {}
+            }
+        }
+        .Mic => {
+            if s.transcribe.phase is .Idle || s.transcribe.phase is .Result {
+                if s.transcribe.denied {
+                    s.transcribe.denied = false
+                    s.transcribe.error = ""
+                    s.transcribe.phase = .Starting
+                } else if s.transcribe.allowed {
+                    s.transcribe.phase = .Starting
+                } else {
+                    s.transcribe.phase = .Ask
+                }
+                s.transcribe.recording = ""
+                s.transcribe.error = ""
+            }
+        }
+        .Allow => {
+            s.transcribe.phase = .Starting
+            s.transcribe.denied = false
+            s.transcribe.error = ""
+            s.transcribe.recording = ""
+        }
+        .AskNo => {
+            s.transcribe.phase = if s.transcribe.result.id != 0 { .Result } else { .Idle }
+        }
+        .RecStarted(ok, body) => {
+            let st: Started = if ok { std.json.decode<Started>(body) catch { _ => Started {} } } else { Started {} }
+            if ok && st.ok && st.uri.len() > 0 {
+                s.transcribe.phase = .Recording
+                s.transcribe.elapsed = 0
+                s.transcribe.allowed = true
+                s.transcribe.denied = false
+                s.transcribe.error = ""
+                s.transcribe.recording = st.uri.clone()
+                cmds.haptic(.Light)
+            } else if st.denied {
+                s.transcribe.phase = .Idle
+                s.transcribe.denied = true
+                s.transcribe.allowed = false
+            } else {
+                s.transcribe.phase = .Failed
+                s.transcribe.error = if st.error.len() > 0 { st.error.clone() } else { REACH.clone() }
+                cmds.haptic(.Error)
+            }
+        }
+        .Tick => {
+            if s.transcribe.phase is .Recording && s.transcribe.elapsed < 600 {
+                s.transcribe.elapsed += 1
+            }
+        }
+        .StopRec => {
+            if s.transcribe.phase is .Recording {
+                s.transcribe.phase = .Stopping
+            }
+        }
+        .RecStopped(ok, body) => {
+            let st: Started = if ok { std.json.decode<Started>(body) catch { _ => Started {} } } else { Started {} }
+            if ok && st.ok {
+                if st.uri.len() > 0 { s.transcribe.recording = st.uri.clone() }
+                s.transcribe.phase = .Processing
+                s.transcribe.error = ""
+            } else {
+                s.transcribe.phase = .Failed
+                s.transcribe.error = if st.error.len() > 0 { st.error.clone() } else { "Couldn't finish recording" }
+                cmds.haptic(.Error)
+            }
+        }
+        .TransDone(ok, body) => {
+            let h: Heard = if ok { std.json.decode<Heard>(body) catch { _ => Heard {} } } else { Heard {} }
+            if h.ok {
+                let id = s.seq + 1
+                if s.transcribe.result.id != 0 {
+                    let old = s.transcribe.result.clone()
+                    s.transcribe.recent.push(move old)
+                }
+                s.transcribe.result = Clip { id, text: h.text.clone(), dur: h.dur, uri: s.transcribe.recording.clone() }
+                s.transcribe.phase = .Result
+                s.seq = id
+                cmds.haptic(.Success)
+                s.say("Transcript ready", "${dur_text(h.dur)} audio")
+            } else {
+                s.transcribe.phase = .Failed
+                s.transcribe.error = if h.error.len() > 0 { h.error.clone() } else { REACH.clone() }
+                cmds.haptic(.Error)
+            }
+        }
+        .TypeInstead => {
+            s.transcribe.phase = .Manual
+            s.transcribe.manual = ""
+            s.transcribe.error = ""
+        }
+        .ManualText(t) => {
+            s.transcribe.manual = move t
+        }
+        .ManualSave => {
+            let text = s.transcribe.manual.trim()
+            if text.len() == 0 { return }
+            let id = s.seq + 1
+            if s.transcribe.result.id != 0 {
+                let old = s.transcribe.result.clone()
+                s.transcribe.recent.push(move old)
+            }
+            s.transcribe.result = Clip { id, text: text.clone(), dur: 0.0, uri: "" }
+            s.transcribe.phase = .Result
+            s.transcribe.manual = ""
+            s.seq = id
+            s.say("Transcript saved", "Typed by hand")
+        }
+        .ManualCancel => {
+            s.transcribe.phase = .Idle
+            s.transcribe.manual = ""
+        }
+        .TransEdit(t) => {
+            if s.transcribe.result.id != 0 {
+                s.transcribe.result.text = move t
+            }
+        }
+        .OpenSettings => {
+            cmds.call("voice", "settings", "[]")
+        }
+        .CancelRec => {
+            if s.transcribe.phase is .Recording {
+                if s.transcribe.elapsed >= 2 {
+                    cmds.ask("Discard recording?", "The recording will be deleted and not transcribed.", [native.Choice { label: "Keep recording", msg: .KeepRec, cancel: true }, native.Choice { label: "Discard", msg: .DiscardRec, danger: true }])
+                } else {
+                    discard_rec(mut s, mut cmds)
+                }
+            }
+        }
+        .KeepRec => {}
+        .DiscardRec => {
+            discard_rec(mut s, mut cmds)
+        }
+        .Retry => {
+            s.transcribe.error = ""
+            if s.transcribe.recording.len() > 0 {
+                s.transcribe.phase = .Processing
+            } else {
+                s.transcribe.phase = .Starting
+            }
+        }
+        .Regenerate => {
+            if s.transcribe.result.id != 0 && s.transcribe.result.uri.len() > 0 {
+                s.transcribe.recording = s.transcribe.result.uri.clone()
+                s.transcribe.phase = .Processing
+                s.transcribe.error = ""
+            }
+        }
+        .Copy(id) => {
+            let c = s.transcribe.clip(id)
+            if c.id == 0 { return }
+            cmds.copy_text(c.text.clone())
+            s.menu = 0
+            s.say("Copied", "Copied to the clipboard")
         }
     }
 }
 
-const BLOOD: native.Color = native.rgb(0xC4122F)
-
-const PAGE: native.Style = native.Style { flex: 1.0, justify: .End, padding_x: 24.0, gap: 10.0 }
-const LINE: native.Style = native.Style { flex: 1.0, justify: .Center }
-const COUNT: native.Style = native.Style { font_size: 168.0, weight: .Bold, letter_spacing: -6.0, tabular: true }
-const TITLE: native.Style = native.Style { font_size: 30.0, line_height: 36.0, weight: .Bold, letter_spacing: -0.6 }
-const HINT: native.Style = native.Style { font_size: 17.0, line_height: 24.0, margin_bottom: 14.0 }
-const BUTTON: native.Style = native.Style { padding_y: 17.0, radius: 16.0, background: BLOOD, color: native.WHITE, font_size: 18.0, weight: .Semibold, press_scale: 0.97 }
-
 pub fn draw(s: State, mut v: native.View<Msg>) {
-    let ink = if v.env.dark { native.rgb(0xF7F1F1) } else { native.rgb(0x16090C) }
-    let paper = if v.env.dark { native.rgb(0x100B0C) } else { native.rgb(0xF3F4F6) }
-    let bottom = v.env.bottom + 24.0
-    let taps = s.taps.to_f32()
-    let beat = 1.0 + (taps - v.spring("beat", taps, native.BOUNCY)) * 0.18
-
-    v.col("page", native.Style { background: paper, padding_bottom: bottom, ..PAGE }) { v =>
-        v.row("line", LINE) { v =>
-            v.text("count", "${s.taps}", native.Style { color: ink, scale: beat, ..COUNT })
-        }
-        v.text("title", "Your app, in Blood", native.Style { color: ink, ..TITLE })
-        v.text("hint", "Change src/main.blood and save. The screen follows and the count stays.", native.Style { color: ink.fade(0.65), ..HINT })
-        v.button("tap", "Tap", .Tap, BUTTON)
+    let look = Look.of(v.env.dark)
+    v.tabs("tabs", native.Tabs { tint: look.primary, bar: look.card }) { v =>
+        v.tab("speak", native.Tab { title: "Speak", symbol: "speaker.wave.2.fill", icon: "speak.png" }, s.tab is .Speak, .Show(.Speak)) { v => studio_page(s, .Speak, mut v, look) }
+        v.tab("sing", native.Tab { title: "Sing", symbol: "music.mic", icon: "sing.png" }, s.tab is .Sing, .Show(.Sing)) { v => studio_page(s, .Sing, mut v, look) }
+        v.tab("transcribe", native.Tab { title: "Transcribe", symbol: "mic.fill", icon: "transcribe.png" }, s.tab is .Transcribe, .Show(.Transcribe)) { v => transcribe_page(s, mut v, look) }
     }
+    if s.transcribe.phase is .Starting { v.call("rec-start", "voice", "recordStart", "[]", { move r => .RecStarted(r.ok, r.body.clone()) }) }
+    if s.transcribe.phase is .Stopping { v.call("rec-stop", "voice", "recordStop", "[]", { move r => .RecStopped(r.ok, r.body.clone()) }) }
+    if s.transcribe.phase is .Processing { v.call("transcribe", "voice", "transcribe", "[${native.quoted(STT_URL)},${native.quoted(s.transcribe.recording)}]", { move r => .TransDone(r.ok, r.body.clone()) }) }
+    if s.transcribe.phase is .Recording { v.every("tick", 1000.0, .Tick) }
+    if s.speak.busy { v.call("speak-call", "voice", "generate", s.speak.job.clone(), { move r => .Done(.Speak, r.ok, r.body.clone()) }) }
+    if s.sing.busy { v.call("sing-call", "voice", "generate", s.sing.job.clone(), { move r => .Done(.Sing, r.ok, r.body.clone()) }) }
+    v.listen("player", "voice", "player", "[]", { move r => .Player(r.body.clone()) })
+    if s.toast.len() > 0 { v.after("toast-${s.toast_seq}", 4000.0, .ToastEnd(s.toast_seq)) }
 }
