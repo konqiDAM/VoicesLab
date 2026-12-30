@@ -373,6 +373,14 @@ pub fn State.clip(s: State, tab: Tab, id: u64) -> Clip {
     Clip {}
 }
 
+priv fn discard_rec(mut s: State, mut cmds: native.Cmds<Msg>) {
+    s.transcribe.phase = .Idle
+    s.transcribe.elapsed = 0
+    s.transcribe.recording = ""
+    s.transcribe.error = ""
+    cmds.call("voice", "recordCancel", "[]")
+}
+
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
         .Show(tab) => {
@@ -634,7 +642,41 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .OpenSettings => {
             cmds.call("voice", "settings", "[]")
         }
-        _ => {}
+        .CancelRec => {
+            if s.transcribe.phase is .Recording {
+                if s.transcribe.elapsed >= 2 {
+                    cmds.ask("Discard recording?", "The recording will be deleted and not transcribed.", [native.Choice { label: "Keep recording", msg: .KeepRec, cancel: true }, native.Choice { label: "Discard", msg: .DiscardRec, danger: true }])
+                } else {
+                    discard_rec(mut s, mut cmds)
+                }
+            }
+        }
+        .KeepRec => {}
+        .DiscardRec => {
+            discard_rec(mut s, mut cmds)
+        }
+        .Retry => {
+            if s.transcribe.recording.len() > 0 {
+                s.transcribe.phase = .Processing
+                s.transcribe.error = ""
+            } else {
+                s.transcribe.phase = .Idle
+            }
+        }
+        .Regenerate => {
+            if s.transcribe.result.id != 0 && s.transcribe.result.uri.len() > 0 {
+                s.transcribe.recording = s.transcribe.result.uri.clone()
+                s.transcribe.phase = .Processing
+                s.transcribe.error = ""
+            }
+        }
+        .Copy(id) => {
+            let c = s.transcribe.clip(id)
+            if c.id == 0 { return }
+            cmds.copy_text(c.text.clone())
+            s.menu = 0
+            s.say("Copied", "Copied to the clipboard")
+        }
     }
 }
 

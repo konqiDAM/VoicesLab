@@ -21,12 +21,36 @@ priv fn tr_primary(look: Look) -> native.Style {
     }
 }
 
-priv fn tr_ghost(look: Look) -> native.Style {
+priv fn tr_ghost(color: native.Color) -> native.Style {
     native.Style {
         height: 44.0
         padding_x: 12.0
         radius: 22.0
-        color: look.primary
+        color: color
+        font_size: 14.0
+        weight: .Medium
+    }
+}
+
+priv fn tr_small_primary(look: Look) -> native.Style {
+    native.Style {
+        height: 44.0
+        padding_x: 14.0
+        radius: 22.0
+        background: look.primary
+        color: look.on_primary
+        font_size: 14.0
+        weight: .Medium
+    }
+}
+
+priv fn tr_tonal(look: Look) -> native.Style {
+    native.Style {
+        height: 44.0
+        padding_x: 14.0
+        radius: 22.0
+        background: look.primary_container
+        color: look.on_primary_container
         font_size: 14.0
         weight: .Medium
     }
@@ -70,6 +94,50 @@ priv fn tr_centered(look: Look) -> native.Style {
     native.Style { font_size: 16.0, line_height: 24.0, weight: .Medium, color: look.ink, text_align: .Center }
 }
 
+priv fn tr_recent(s: State, mut v: native.View<Msg>, look: Look) {
+    v.col("recent", native.Style { gap: 4.0 }) { v =>
+        v.row("recent-head", native.Style { justify: .Between, align: .Center }) { v =>
+            v.text("recent-title", "Recent transcripts", native.Style { font_size: 16.0, line_height: 24.0, weight: .Medium, color: look.ink })
+            v.text("recent-count", "${s.transcribe.recent.len()}", native.Style { font_size: 12.0, line_height: 16.0, color: look.soft })
+        }
+        if s.transcribe.recent.len() == 0 {
+            v.col("empty", native.Style { align: .Center, gap: 4.0, padding_y: 24.0, radius: 16.0, background: look.card }) { v =>
+                v.text("empty-title", "No transcripts yet", native.Style { font_size: 16.0, line_height: 24.0, weight: .Medium, color: look.ink })
+                v.text("empty-note", "Tap the mic and say something", native.Style { font_size: 14.0, line_height: 20.0, color: look.soft })
+            }
+        } else {
+            for k in 0..s.transcribe.recent.len() {
+                let c = s.transcribe.recent[s.transcribe.recent.len() - 1 - k].clone()
+                v.col("row-${c.id}", native.Style { gap: 4.0, padding_y: 4.0 }) { v =>
+                    v.row("line", native.Style { gap: 8.0, align: .Center }) { v =>
+                        v.col("copy-${c.id}", native.Style { width: 44.0, height: 44.0, radius: 22.0, background: look.card_high, align: .Center, justify: .Center, press_opacity: 0.6 }) { v =>
+                            v.on_press(.Copy(c.id))
+                            v.label("Copy transcript")
+                            icon(mut v, "glyph", .Copy, look.primary, 20.0)
+                        }
+                        v.col("open-${c.id}", native.Style { flex: 1.0, gap: 2.0, padding_y: 6.0, press_opacity: 0.6 }) { v =>
+                            v.on_press(.Open(.Transcribe, c.id))
+                            v.lines("row-title-${c.id}", c.text.clone(), 1, native.Style { font_size: 14.0, line_height: 20.0, weight: .Medium, color: look.ink })
+                            v.text("row-meta-${c.id}", if c.dur > 0.0 { "${dur_text(c.dur)} audio" } else { "Typed" }, native.Style { font_size: 12.0, line_height: 16.0, color: look.soft })
+                        }
+                        v.col("more-${c.id}", native.Style { width: 44.0, height: 44.0, radius: 22.0, background: look.card_high, align: .Center, justify: .Center, press_opacity: 0.6 }) { v =>
+                            v.on_press(.Menu(c.id))
+                            v.label("More actions")
+                            icon(mut v, "glyph", .More, look.ink, 20.0)
+                        }
+                    }
+                    if s.menu == c.id {
+                        v.row("actions", native.Style { gap: 8.0 }) { v =>
+                            v.button("share-${c.id}", "Share", .Share(.Transcribe, c.id), tr_ghost(look.primary))
+                            v.button("delete-${c.id}", "Delete", .Delete(.Transcribe, c.id), tr_ghost(look.error))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn transcribe_page(s: State, mut v: native.View<Msg>, look: Look) {
     let t = s.transcribe.clone()
     v.col("page", native.Style { flex: 1.0, background: look.paper }) { v =>
@@ -85,7 +153,7 @@ pub fn transcribe_page(s: State, mut v: native.View<Msg>, look: Look) {
                             v.text("why", "Allow microphone access in Settings, or type what you said.", tr_note(look))
                             v.row("denied-actions", native.Style { gap: 8.0 }) { v =>
                                 v.button("settings", "Open settings", .OpenSettings, tr_primary(look))
-                                v.button("type-instead", "Type instead", .TypeInstead, tr_ghost(look))
+                                v.button("type-instead", "Type instead", .TypeInstead, tr_ghost(look.primary))
                             }
                         }
                     } else {
@@ -97,15 +165,16 @@ pub fn transcribe_page(s: State, mut v: native.View<Msg>, look: Look) {
                             }
                             v.text("hint-title", "Tap to record", native.Style { font_size: 16.0, line_height: 24.0, weight: .Medium, color: look.ink, text_align: .Center })
                             v.text("hint", "Speech is transcribed on your Voice Lab server at 192.168.1.21", native.Style { font_size: 14.0, line_height: 20.0, color: look.soft, text_align: .Center })
-                            v.button("type-instead", "Type instead", .TypeInstead, tr_ghost(look))
+                            v.button("type-instead", "Type instead", .TypeInstead, tr_ghost(look.primary))
                         }
                     }
+                    tr_recent(s, mut v, look)
                 } else if t.phase is .Ask {
                     v.col("rationale", tr_card(look)) { v =>
                         v.text("title", "Microphone access", tr_title(look))
                         v.text("why", "Voice Lab uses your microphone to transcribe speech. Audio goes to your server at 192.168.1.21 on your home network.", tr_note(look))
                         v.row("ask-actions", native.Style { justify: .End, gap: 8.0 }) { v =>
-                            v.button("ask-no", "Cancel", .AskNo, tr_ghost(look))
+                            v.button("ask-no", "Cancel", .AskNo, tr_ghost(look.primary))
                             v.button("allow", "Continue", .Allow, tr_primary(look))
                         }
                     }
@@ -164,8 +233,25 @@ pub fn transcribe_page(s: State, mut v: native.View<Msg>, look: Look) {
                         v.text("manual-title", "Type what you said", tr_title(look))
                         v.field("manual", t.manual.clone(), native.Field { placeholder: "Type your transcript…", multiline: true, tint: look.primary }, tr_field(look, 96.0), { move x => .ManualText(move x) })
                         v.row("manual-actions", native.Style { justify: .End, gap: 8.0 }) { v =>
-                            v.button("manual-cancel", "Cancel", .ManualCancel, tr_ghost(look))
+                            v.button("manual-cancel", "Cancel", .ManualCancel, tr_ghost(look.primary))
                             v.button("manual-save", "Save", .ManualSave, tr_save(look, ready))
+                        }
+                    }
+                } else if t.phase is .Failed {
+                    v.col("failed", native.Style { background: look.error_container, radius: 16.0, padding: 16.0, gap: 10.0 }) { v =>
+                        v.row("error-head", native.Style { gap: 12.0, align: .Center }) { v =>
+                            icon(mut v, "glyph", .Alert, look.on_error_container, 22.0)
+                            v.text("title", "Transcription failed", native.Style { font_size: 16.0, line_height: 24.0, weight: .Medium, color: look.on_error_container })
+                        }
+                        v.col("error-text", native.Style { gap: 2.0 }) { v =>
+                            v.text("why", t.error.clone(), native.Style { font_size: 14.0, line_height: 20.0, color: look.on_error_container })
+                            if t.recording.len() > 0 {
+                                v.text("saved", "Your recording is saved on the phone, so you can try again.", native.Style { font_size: 14.0, line_height: 20.0, color: look.on_error_container })
+                            }
+                        }
+                        v.row("error-actions", native.Style { justify: .End, gap: 8.0 }) { v =>
+                            v.button("type-instead", "Type instead", .TypeInstead, tr_ghost(look.on_error_container))
+                            v.button("retry", "Retry", .Retry, tr_small_primary(look))
                         }
                     }
                 } else if t.phase is .Result {
@@ -176,8 +262,17 @@ pub fn transcribe_page(s: State, mut v: native.View<Msg>, look: Look) {
                                 v.text("meta", if t.result.dur > 0.0 { "${dur_text(t.result.dur)} audio" } else { "Typed" }, native.Style { font_size: 12.0, line_height: 16.0, color: look.soft })
                             }
                             v.field("transcript", t.result.text.clone(), native.Field { multiline: true, tint: look.primary }, tr_field(look, 120.0), { move x => .TransEdit(move x) })
+                            v.row("actions", native.Style { gap: 4.0, align: .Center, wrap: true }) { v =>
+                                v.button("copy", "Copy", .Copy(t.result.id), tr_tonal(look))
+                                v.button("share", "Share", .Share(.Transcribe, t.result.id), tr_ghost(look.primary))
+                                if t.result.uri.len() > 0 {
+                                    v.button("regen", "Regenerate", .Regenerate, tr_ghost(look.primary))
+                                }
+                                v.button("delete", "Delete", .Delete(.Transcribe, t.result.id), tr_ghost(look.error))
+                            }
                         }
                     }
+                    tr_recent(s, mut v, look)
                 }
             }
         }
