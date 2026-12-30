@@ -59,7 +59,7 @@ pub struct Voice {
     manual: str = ""
 }
 
-@derive(Eq, std.Json)
+@derive(Eq, std.Json, std.Default)
 pub struct Snapshot {
     ok: bool = false
     tab: Tab = .Speak
@@ -267,6 +267,102 @@ pub fn Studio.complete(mut st: Studio, tab: Tab, ok: bool, body: str, id: u64) -
     true
 }
 
+pub fn Studio.open(mut st: Studio, id: u64) {
+    if id == 0 || st.result.id == id { return }
+    let found = Clip {}
+    for c in st.recent {
+        if c.id == id { found = c.clone() }
+    }
+    if found.id == 0 { return }
+    if st.result.id != 0 {
+        let old = st.result.clone()
+        st.recent.push(move old)
+    }
+    st.recent.retain { c => c.id != id }
+    st.result = move found
+}
+
+pub fn Studio.drop(mut st: Studio, id: u64) {
+    if id == 0 { return }
+    if st.result.id == id {
+        st.result = st.recent.pop() catch { _ => Clip {} }
+        return
+    }
+    st.recent.retain { c => c.id != id }
+}
+
+pub fn Studio.restore(mut st: Studio, clip: Clip, was_result: bool) {
+    if was_result {
+        if st.result.id != 0 {
+            let old = st.result.clone()
+            st.recent.push(move old)
+        }
+        st.result = clip.clone()
+    } else {
+        st.recent.push(clip.clone())
+    }
+}
+
+pub fn Voice.clip(v: Voice, id: u64) -> Clip {
+    if v.result.id == id { return v.result.clone() }
+    for c in v.recent {
+        if c.id == id { return c.clone() }
+    }
+    Clip {}
+}
+
+pub fn Voice.open(mut v: Voice, id: u64) {
+    if id == 0 || v.result.id == id { return }
+    let found = Clip {}
+    for c in v.recent {
+        if c.id == id { found = c.clone() }
+    }
+    if found.id == 0 { return }
+    if v.result.id != 0 {
+        let old = v.result.clone()
+        v.recent.push(move old)
+    }
+    v.recent.retain { c => c.id != id }
+    v.result = move found
+    v.phase = .Result
+}
+
+pub fn Voice.drop(mut v: Voice, id: u64) {
+    if id == 0 { return }
+    if v.result.id == id {
+        v.result = v.recent.pop() catch { _ => Clip {} }
+        if v.result.id == 0 { v.phase = .Idle }
+        return
+    }
+    v.recent.retain { c => c.id != id }
+}
+
+pub fn Voice.restore(mut v: Voice, clip: Clip, was_result: bool) {
+    if was_result {
+        if v.result.id != 0 {
+            let old = v.result.clone()
+            v.recent.push(move old)
+        }
+        v.result = clip.clone()
+        v.phase = .Result
+    } else {
+        v.recent.push(clip.clone())
+    }
+}
+
+pub fn State.say(mut s: State, title: str, note: str) {
+    s.toast = title.clone()
+    s.toast_note = note.clone()
+    s.toast_seq += 1
+    s.snap = Snapshot {}
+}
+
+pub fn State.is_result(s: State, tab: Tab, id: u64) -> bool {
+    if tab is .Speak { return s.speak.result.id == id }
+    if tab is .Sing { return s.sing.result.id == id }
+    s.transcribe.result.id == id
+}
+
 pub fn State.clip(s: State, tab: Tab, id: u64) -> Clip {
     if tab is .Speak { return s.speak.clip(id) }
     if tab is .Sing { return s.sing.clip(id) }
@@ -328,6 +424,9 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             }
             if good {
                 s.seq = id
+                s.snap = Snapshot {}
+                let result = if tab is .Speak { s.speak.result.clone() } else { s.sing.result.clone() }
+                s.say("Clip ready", "${voice_title(result.voice)} · ${dur_text(result.dur)}")
                 cmds.haptic(.Success)
             } else {
                 cmds.haptic(.Error)
@@ -366,6 +465,65 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.play_at = p.at
             if p.dur > 0.0 { s.play_dur = p.dur }
         }
+        .Open(tab, id) => {
+            if tab is .Speak { s.speak.open(id) } else if tab is .Sing { s.sing.open(id) } else { s.transcribe.open(id) }
+            s.menu = 0
+        }
+        .Menu(id) => {
+            s.menu = if s.menu == id { 0 } else { id }
+        }
+        .Share(tab, id) => {
+            let clip = s.clip(tab, id)
+            if clip.id == 0 { return }
+            if tab is .Transcribe {
+                cmds.share(clip.text)
+            } else {
+                cmds.call("voice", "share", "[${native.quoted(clip.uri)},${native.quoted(MIME_WAV)}]")
+            }
+            s.menu = 0
+        }
+        .Delete(tab, id) => {
+            let clip = s.clip(tab, id)
+            if clip.id == 0 { return }
+            let was = s.is_result(tab, id)
+            if tab is .Speak {
+                s.speak.drop(id)
+            } else if tab is .Sing {
+                s.sing.drop(id)
+            } else {
+                s.transcribe.drop(id)
+            }
+            if s.playing == id {
+                s.playing = 0
+                s.play_at = 0.0
+                cmds.call("voice", "stop", "[]")
+            }
+            s.menu = 0
+            s.say(if tab is .Transcribe { "Transcript deleted" } else { "Clip deleted" }, "Removed from Recent")
+            s.snap = Snapshot { ok: true, tab, was_result: was, clip: clip.clone() }
+            cmds.haptic(.Light)
+        }
+        .Undo => {
+            if !s.snap.ok { return }
+            let snap = std.mem.take(mut s.snap)
+            if snap.tab is .Speak {
+                s.speak.restore(snap.clip.clone(), snap.was_result)
+            } else if snap.tab is .Sing {
+                s.sing.restore(snap.clip.clone(), snap.was_result)
+            } else {
+                s.transcribe.restore(snap.clip.clone(), snap.was_result)
+            }
+            s.snap = Snapshot {}
+            s.toast = ""
+            s.toast_note = ""
+        }
+        .ToastEnd(seq) => {
+            if seq == s.toast_seq {
+                s.toast = ""
+                s.toast_note = ""
+                s.snap = Snapshot {}
+            }
+        }
         _ => {}
     }
 }
@@ -380,4 +538,5 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
     if s.speak.busy { v.call("speak-call", "voice", "generate", s.speak.job.clone(), { move r => .Done(.Speak, r.ok, r.body.clone()) }) }
     if s.sing.busy { v.call("sing-call", "voice", "generate", s.sing.job.clone(), { move r => .Done(.Sing, r.ok, r.body.clone()) }) }
     v.listen("player", "voice", "player", "[]", { move r => .Player(r.body.clone()) })
+    if s.toast.len() > 0 { v.after("toast-${s.toast_seq}", 4000.0, .ToastEnd(s.toast_seq)) }
 }

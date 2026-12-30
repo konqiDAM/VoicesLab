@@ -114,3 +114,92 @@ test "play asks the service and follows the player status" {
     assert t.app.state.playing == 0
     assert t.called("voice", "stop") == "[]"
 }
+
+test "a new clip moves the old result into recent" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "One")
+    t.tap("tabs/speak/page/scroll/body/go")
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/speak-1.wav\",\"dur\":1.0}")
+    t.tap("tabs/speak/page/scroll/body/go")
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/speak-2.wav\",\"dur\":2.0}")
+    assert t.app.state.speak.result.id == 2
+    assert t.app.state.speak.recent.len() == 1
+    assert t.app.state.speak.recent[0].id == 1
+    assert t.has("tabs/speak/page/scroll/body/recent/row-1")
+    assert t.text("tabs/speak/page/toast/toast-text/toast-title") == "Clip ready"
+}
+
+test "opening a recent clip makes it the result" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let two = Clip { id: 2, text: "Second", voice: "eve", lang: .English, dur: 2.0, uri: "file:///cache/b.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: two, recent: [one] } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/recent/row-1/line/open-1")
+    assert t.app.state.speak.result.id == 1
+    assert t.app.state.speak.recent[0].id == 2
+}
+
+test "delete offers undo and undo restores" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: one } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/result/actions/more")
+    assert t.has("tabs/speak/page/scroll/body/result/more-actions/delete")
+    t.tap("tabs/speak/page/scroll/body/result/more-actions/delete")
+    assert t.app.state.speak.result.id == 0
+    assert t.app.state.snap.ok
+    assert t.text("tabs/speak/page/toast/toast-text/toast-title") == "Clip deleted"
+    assert t.has("tabs/speak/page/toast/undo")
+    t.tap("tabs/speak/page/toast/undo")
+    assert t.app.state.speak.result.id == 1
+    assert !t.app.state.snap.ok
+    assert !t.has("tabs/speak/page/toast")
+}
+
+test "deleting a recent clip can be undone" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", recent: [one] } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/recent/row-1/line/more-1")
+    t.tap("tabs/speak/page/scroll/body/recent/row-1/actions/delete-1")
+    assert t.app.state.speak.recent.len() == 0
+    t.tap("tabs/speak/page/toast/undo")
+    assert t.app.state.speak.recent.len() == 1
+    assert t.app.state.speak.recent[0].id == 1
+}
+
+test "the undo snapshot expires with the toast" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: one } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/result/actions/more")
+    t.tap("tabs/speak/page/scroll/body/result/more-actions/delete")
+    t.wait(4100.0)
+    assert !t.app.state.snap.ok
+    assert !t.has("tabs/speak/page/toast")
+}
+
+test "a delete while playing stops the audio" {
+    let clip = Clip { id: 3, text: "Song", voice: "chimera_female", lang: .English, tune: "joyful", dur: 3.0, uri: "file:///cache/c.wav" }
+    let t = native.Test.open<State, Msg>(State { tab: .Sing, sing: Studio { voice: "chimera_female", result: clip } }, draw, on)
+    t.tap("tabs/sing/page/scroll/body/result/top/play")
+    assert t.app.state.playing == 3
+    t.tap("tabs/sing/page/scroll/body/result/actions/more")
+    t.tap("tabs/sing/page/scroll/body/result/more-actions/delete")
+    assert t.app.state.playing == 0
+    assert t.called("voice", "stop") == "[]"
+}
+
+test "share sends the clip to the share sheet" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 1.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: one } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/result/actions/share")
+    assert t.called("voice", "share").contains("file:///cache/a.wav")
+    assert t.called("voice", "share").contains("audio/wav")
+}
+
+test "switching tabs stops playback" {
+    let one = Clip { id: 1, text: "First", voice: "eve", lang: .English, dur: 4.0, uri: "file:///cache/a.wav" }
+    let t = native.Test.open<State, Msg>(State { speak: Studio { voice: "eve", result: one } }, draw, on)
+    t.tap("tabs/speak/page/scroll/body/result/top/play")
+    assert t.app.state.playing == 1
+    t.open_tab("tabs/sing")
+    assert t.app.state.playing == 0
+    assert t.called("voice", "stop") == "[]"
+}
