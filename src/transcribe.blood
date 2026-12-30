@@ -1,0 +1,15 @@
+namespace app
+
+pub fn transcribe_page(s: State, mut v: native.View<Msg>, look: Look) {
+    let _ = s
+    v.col("page", native.Style { flex: 1.0, background: look.paper }) { v =>
+        v.scroll("scroll", native.Style { flex: 1.0, padding_x: 16.0, padding_top: v.env.top + 8.0, padding_bottom: v.env.bottom + 24.0 }) { v =>
+            v.col("body", native.Style { gap: 16.0 }) { v =>
+                v.row("head", native.Style { justify: .Between, align: .Center }) { v =>
+                    v.text("title", "Transcribe", native.Style { font_size: 22.0, line_height: 28.0, weight: .Medium, color: look.ink })
+                }
+                v.text("stub", "…", native.Style { color: look.soft })
+            }
+        }
+    }
+}

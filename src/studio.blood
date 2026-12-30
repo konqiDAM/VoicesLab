@@ -1,0 +1,30 @@
+namespace app
+
+priv fn lang_style(picked: bool, look: Look) -> native.Style {
+    native.Style {
+        height: 36.0
+        padding_x: 12.0
+        radius: 8.0
+        font_size: 14.0
+        weight: .Medium
+        background: if picked { look.primary_container } else { look.card_high }
+        color: if picked { look.on_primary_container } else { look.soft }
+    }
+}
+
+pub fn studio_page(s: State, tab: Tab, mut v: native.View<Msg>, look: Look) {
+    v.col("page", native.Style { flex: 1.0, background: look.paper }) { v =>
+        v.scroll("scroll", native.Style { flex: 1.0, padding_x: 16.0, padding_top: v.env.top + 8.0, padding_bottom: v.env.bottom + 24.0 }) { v =>
+            v.col("body", native.Style { gap: 16.0 }) { v =>
+                v.row("head", native.Style { justify: .Between, align: .Center }) { v =>
+                    v.text("title", if tab is .Sing { "Sing" } else { "Speak" }, native.Style { font_size: 22.0, line_height: 28.0, weight: .Medium, color: look.ink })
+                    v.row("lang", native.Style { padding: 3.0, radius: 10.0, gap: 2.0, background: look.card_high }) { v =>
+                        v.button("en", "EN", .Lang(.English), lang_style(s.lang is .English, look))
+                        v.button("es", "ES", .Lang(.Spanish), lang_style(s.lang is .Spanish, look))
+                    }
+                }
+                v.text("stub", "…", native.Style { color: look.soft })
+            }
+        }
+    }
+}

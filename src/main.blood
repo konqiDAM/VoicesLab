@@ -1,44 +1,189 @@
 namespace app
 
+pub const TTS_URL: str = "http://192.168.1.21:5000/generate"
+pub const SING_URL: str = "http://192.168.1.21:5003/sing"
+pub const STT_URL: str = "http://192.168.1.21:5002/transcribe"
+pub const MIME_WAV: str = "audio/wav"
+pub const REACH: str = "Couldn't reach Voice Lab at 192.168.1.21. Check you're on the home Wi-Fi."
+pub const SPEAK_LIMIT: u32 = 2000
+pub const SING_LIMIT: u32 = 1000
+pub const TUNES: [str; 6] = ["joyful", "somber", "playful", "gentle", "dreamy", "twinkle"]
+pub const SING_VOICES: [str; 3] = ["chimera_female", "chimera_male", "chimera_child"]
+
+@derive(Copy, Eq, std.Json)
+pub enum Tab { Speak, Sing, Transcribe }
+
+@derive(Copy, Eq, std.Json)
+pub enum Lang { English, Spanish }
+
+@derive(Copy, Eq, std.Json)
+pub enum Phase { Idle, Ask, Starting, Recording, Stopping, Processing, Result, Failed, Manual }
+
+@derive(Eq, std.Json)
+pub struct Clip {
+    id: u64 = 0
+    text: str = ""
+    voice: str = ""
+    tune: str = ""
+    lang: Lang = .English
+    dur: f32 = 0.0
+    uri: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Studio {
+    text: str = ""
+    voice: str = ""
+    tune: str = "joyful"
+    busy: bool = false
+    error: str = ""
+    result: Clip = Clip {}
+    recent: Vec<Clip> = []
+}
+
+@derive(Eq, std.Json)
+pub struct Voice {
+    phase: Phase = .Idle
+    elapsed: u64 = 0
+    allowed: bool = false
+    denied: bool = false
+    error: str = ""
+    recording: str = ""
+    result: Clip = Clip {}
+    recent: Vec<Clip> = []
+    manual: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Snapshot {
+    ok: bool = false
+    tab: Tab = .Speak
+    was_result: bool = false
+    clip: Clip = Clip {}
+}
+
+@derive(Eq, std.Json)
+pub struct Generated {
+    ok: bool = false
+    uri: str = ""
+    dur: f32 = 0.0
+    error: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Heard {
+    ok: bool = false
+    text: str = ""
+    dur: f32 = 0.0
+    error: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Started {
+    ok: bool = false
+    uri: str = ""
+    denied: bool = false
+    error: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Playing {
+    playing: bool = false
+    at: f32 = 0.0
+    dur: f32 = 0.0
+    done: bool = false
+}
+
 @derive(Eq, std.Json)
 pub struct State {
-    taps: u64 = 0
+    tab: Tab = .Speak
+    lang: Lang = .English
+    speak: Studio = Studio { voice: "eve" }
+    sing: Studio = Studio { voice: "chimera_female" }
+    transcribe: Voice = Voice {}
+    playing: u64 = 0
+    play_at: f32 = 0.0
+    play_dur: f32 = 0.0
+    menu: u64 = 0
+    seq: u64 = 0
+    toast: str = ""
+    toast_note: str = ""
+    toast_seq: u64 = 0
+    snap: Snapshot = Snapshot {}
 }
 
 @derive(Eq)
-pub enum Msg { Tap }
+pub enum Msg {
+    Show(Tab)
+    Lang(Lang)
+    Text(Tab, str)
+    Voice(Tab, str)
+    Tune(str)
+    Go(Tab)
+    Done(Tab, bool, str)
+    Open(Tab, u64)
+    Play(Tab, u64)
+    StopPlay
+    Player(str)
+    Menu(u64)
+    Share(Tab, u64)
+    Delete(Tab, u64)
+    Undo
+    ToastEnd(u64)
+    Mic
+    Allow
+    AskNo
+    RecStarted(bool, str)
+    Tick
+    StopRec
+    RecStopped(bool, str)
+    TransDone(bool, str)
+    CancelRec
+    KeepRec
+    DiscardRec
+    Retry
+    TypeInstead
+    ManualText(str)
+    ManualSave
+    ManualCancel
+    Copy(u64)
+    Regenerate
+    TransEdit(str)
+    OpenSettings
+}
 
-pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
-    match move msg {
-        .Tap => {
-            s.taps += 1
-            cmds.haptic(.Light)
-        }
+pub fn voices(lang: Lang) -> Vec<str> {
+    match lang {
+        .English => ["eponine", "eve", "jane", "mary", "itskxtlyn"]
+        .Spanish => ["candela", "borja"]
     }
 }
 
-const BLOOD: native.Color = native.rgb(0xC4122F)
-
-const PAGE: native.Style = native.Style { flex: 1.0, justify: .End, padding_x: 24.0, gap: 10.0 }
-const LINE: native.Style = native.Style { flex: 1.0, justify: .Center }
-const COUNT: native.Style = native.Style { font_size: 168.0, weight: .Bold, letter_spacing: -6.0, tabular: true }
-const TITLE: native.Style = native.Style { font_size: 30.0, line_height: 36.0, weight: .Bold, letter_spacing: -0.6 }
-const HINT: native.Style = native.Style { font_size: 17.0, line_height: 24.0, margin_bottom: 14.0 }
-const BUTTON: native.Style = native.Style { padding_y: 17.0, radius: 16.0, background: BLOOD, color: native.WHITE, font_size: 18.0, weight: .Semibold, press_scale: 0.97 }
+pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match move msg {
+        .Show(tab) => {
+            if s.tab != tab && s.playing != 0 {
+                s.playing = 0
+                s.play_at = 0.0
+                cmds.call("voice", "stop", "[]")
+            }
+            s.tab = tab
+            s.menu = 0
+        }
+        .Lang(lang) => {
+            s.lang = lang
+            let names = voices(lang)
+            if !names.contains(s.speak.voice.clone()) { s.speak.voice = names[0].clone() }
+        }
+        _ => {}
+    }
+}
 
 pub fn draw(s: State, mut v: native.View<Msg>) {
-    let ink = if v.env.dark { native.rgb(0xF7F1F1) } else { native.rgb(0x16090C) }
-    let paper = if v.env.dark { native.rgb(0x100B0C) } else { native.rgb(0xF3F4F6) }
-    let bottom = v.env.bottom + 24.0
-    let taps = s.taps.to_f32()
-    let beat = 1.0 + (taps - v.spring("beat", taps, native.BOUNCY)) * 0.18
-
-    v.col("page", native.Style { background: paper, padding_bottom: bottom, ..PAGE }) { v =>
-        v.row("line", LINE) { v =>
-            v.text("count", "${s.taps}", native.Style { color: ink, scale: beat, ..COUNT })
-        }
-        v.text("title", "Your app, in Blood", native.Style { color: ink, ..TITLE })
-        v.text("hint", "Change src/main.blood and save. The screen follows and the count stays.", native.Style { color: ink.fade(0.65), ..HINT })
-        v.button("tap", "Tap", .Tap, BUTTON)
+    let look = Look.of(v.env.dark)
+    v.tabs("tabs", native.Tabs { tint: look.primary, bar: look.card }) { v =>
+        v.tab("speak", native.Tab { title: "Speak", symbol: "speaker.wave.2.fill", icon: "speak.png" }, s.tab is .Speak, .Show(.Speak)) { v => studio_page(s, .Speak, mut v, look) }
+        v.tab("sing", native.Tab { title: "Sing", symbol: "music.mic", icon: "sing.png" }, s.tab is .Sing, .Show(.Sing)) { v => studio_page(s, .Sing, mut v, look) }
+        v.tab("transcribe", native.Tab { title: "Transcribe", symbol: "mic.fill", icon: "transcribe.png" }, s.tab is .Transcribe, .Show(.Transcribe)) { v => transcribe_page(s, mut v, look) }
     }
 }
