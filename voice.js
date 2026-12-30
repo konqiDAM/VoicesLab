@@ -80,19 +80,27 @@ function voiceModule(deps) {
     const A = deps.audio()
     releasePlayer()
     A.setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {})
-    player = A.createAudioPlayer({ uri }, { updateInterval: 200 })
-    player.addListener('playbackStatusUpdate', (st) => {
-      const done = !!st.didJustFinish
-      emit('player', {
-        playing: !!st.playing,
-        at: Number(st.currentTime) || 0,
-        dur: Number(st.duration) || 0,
-        done,
+    try {
+      const p = A.createAudioPlayer({ uri }, { updateInterval: 200 })
+      player = p
+      p.addListener('playbackStatusUpdate', (st) => {
+        if (player !== p) return
+        const done = !!st.didJustFinish
+        emit('player', {
+          playing: !!st.playing,
+          at: Number(st.currentTime) || 0,
+          dur: Number(st.duration) || 0,
+          done,
+        })
+        if (done) releasePlayer()
       })
-      if (done) releasePlayer()
-    })
-    player.play()
-    return true
+      p.play()
+      return true
+    } catch {
+      releasePlayer()
+      emit('player', { playing: false, at: 0, dur: 0, done: true })
+      return true
+    }
   }
 
   function stop() {
@@ -116,19 +124,28 @@ function voiceModule(deps) {
 
   async function recordStart() {
     const A = deps.audio()
-    const perm = await A.requestRecordingPermissionsAsync()
-    if (!perm.granted) return { ok: false, denied: true }
-    await A.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })
-    const file = new deps.File(deps.Paths.cache, 'rec-' + Date.now() + '.wav')
-    const stream = new A.AudioModule.AudioStream({
-      sampleRate: 16000,
-      channels: 1,
-      encoding: 'int16',
-    })
-    await stream.start()
-    await stream.startFileRecordingAsync({ uri: file.uri })
-    rec = { stream, uri: file.uri }
-    return { ok: true, uri: file.uri }
+    let stream = null
+    try {
+      const perm = await A.requestRecordingPermissionsAsync()
+      if (!perm.granted) return { ok: false, denied: true }
+      await A.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })
+      const file = new deps.File(deps.Paths.cache, 'rec-' + Date.now() + '.wav')
+      stream = new A.AudioModule.AudioStream({
+        sampleRate: 16000,
+        channels: 1,
+        encoding: 'int16',
+      })
+      await stream.start()
+      await stream.startFileRecordingAsync({ uri: file.uri })
+      rec = { stream, uri: file.uri }
+      return { ok: true, uri: file.uri }
+    } catch {
+      if (stream) await stopStream(stream)
+      try {
+        await A.setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true })
+      } catch {}
+      return { ok: false, error: "Couldn't start recording" }
+    }
   }
 
   async function stopStream(stream) {
@@ -162,6 +179,9 @@ function voiceModule(deps) {
       try {
         const file = new deps.File(uri)
         if (file.exists) file.delete()
+      } catch {}
+      try {
+        await deps.audio().setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true })
       } catch {}
     }
     return true

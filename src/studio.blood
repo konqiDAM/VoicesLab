@@ -145,7 +145,7 @@ priv fn recent_section(s: State, tab: Tab, st: Studio, mut v: native.View<Msg>, 
 pub fn studio_page(s: State, tab: Tab, mut v: native.View<Msg>, look: Look) {
     let st = if tab is .Sing { s.sing.clone() } else { s.speak.clone() }
     let limit: u32 = if tab is .Sing { SING_LIMIT } else { SPEAK_LIMIT }
-    let over = st.text.len() >= limit.to_u64()
+    let over = char_len(st.text) >= limit.to_u64()
     let ready = st.text.trim().len() > 0 && !st.busy
     v.col("page", native.Style { flex: 1.0, background: look.paper }) { v =>
         v.scroll("scroll", native.Style { flex: 1.0, padding_x: 16.0, padding_top: v.env.top + 8.0, padding_bottom: v.env.bottom + 24.0 }) { v =>
@@ -160,7 +160,7 @@ pub fn studio_page(s: State, tab: Tab, mut v: native.View<Msg>, look: Look) {
                 v.col("text-block", native.Style { gap: 6.0 }) { v =>
                     v.row("text-head", native.Style { justify: .Between, align: .Center }) { v =>
                         v.text("label", if tab is .Sing { "Lyrics" } else { "Text" }, native.Style { font_size: 14.0, line_height: 20.0, weight: .Medium, color: look.soft })
-                        v.text("count", "${st.text.len()} / $limit", native.Style { font_size: 12.0, line_height: 16.0, tabular: true, color: if over { look.error } else { look.soft } })
+                        v.text("count", "${char_len(st.text)} / $limit", native.Style { font_size: 12.0, line_height: 16.0, tabular: true, color: if over { look.error } else { look.soft } })
                     }
                     v.field("text", st.text.clone(), native.Field {
                         placeholder: if tab is .Sing { "Write a line or two to sing…" } else { "Write something to say…" }
@@ -205,7 +205,7 @@ pub fn studio_page(s: State, tab: Tab, mut v: native.View<Msg>, look: Look) {
                             v.spinner("spin", look.primary)
                             v.col("sk-text", native.Style { flex: 1.0, gap: 4.0 }) { v =>
                                 v.text("working-title", if tab is .Sing { "Rendering melody and voice…" } else { "Generating audio…" }, native.Style { font_size: 16.0, line_height: 24.0, weight: .Medium, color: look.ink })
-                                v.text("working-note", "The first run can take up to a minute", native.Style { font_size: 12.0, line_height: 16.0, color: look.soft })
+                                v.text("working-note", "The first run can take up to three minutes", native.Style { font_size: 12.0, line_height: 16.0, color: look.soft })
                             }
                         }
                     }

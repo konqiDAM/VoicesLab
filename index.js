@@ -1,11 +1,10 @@
 import { services } from 'blood-native'
 import 'blood-native/entry'
 
-const { voiceModule } = require('./voice.js')
-
 let made
 function voice() {
   if (typeof require !== 'function') throw new Error('The browser preview has no audio.')
+  const { voiceModule } = require('./voice.js')
   made ??= voiceModule({
     fetch: (...args) => fetch(...args),
     File: require('expo-file-system').File,

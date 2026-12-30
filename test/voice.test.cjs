@@ -323,3 +323,75 @@ test('settings opens app settings', () => {
   assert.equal(mod.settings(), true)
   assert.equal(calls, 1)
 })
+
+test('recordStart cleans up when the stream fails', async () => {
+  const a = makeAudio()
+  class FailingStream extends a.audio.AudioModule.AudioStream {
+    async start() {
+      this.calls.push('start')
+      throw new Error('start failed')
+    }
+  }
+  a.audio.AudioModule.AudioStream = FailingStream
+  const mod = voiceModule(deps({ audio: () => a.audio }))
+
+  const r = await mod.recordStart()
+  assert.deepEqual(r, { ok: false, error: "Couldn't start recording" })
+  const stream = a.log.streams[0]
+  assert.ok(stream.calls.includes('stop'))
+  assert.ok(stream.calls.includes('release'))
+  assert.deepEqual(a.log.modes[a.log.modes.length - 1], {
+    allowsRecording: false,
+    playsInSilentMode: true,
+  })
+  assert.deepEqual(await mod.recordStop(), { ok: false })
+})
+
+test('recordCancel resets the audio mode', async () => {
+  let d
+  const a = makeAudio({
+    onRecord: (uri) => {
+      new d.File(uri).exists = true
+    },
+  })
+  d = deps({ audio: () => a.audio })
+  const mod = voiceModule(d)
+
+  const started = await mod.recordStart()
+  assert.equal(started.ok, true)
+  assert.equal(await mod.recordCancel(), true)
+  assert.equal(new d.File(started.uri).exists, false)
+  assert.deepEqual(a.log.modes[a.log.modes.length - 1], {
+    allowsRecording: false,
+    playsInSilentMode: true,
+  })
+})
+
+test('play ignores stale status and reports a player failure', () => {
+  const a = makeAudio()
+  const mod = voiceModule(deps({ audio: () => a.audio }))
+  const events = []
+  const sub = mod.addListener('player', (e) => events.push(e))
+
+  assert.equal(mod.play('file:///cache/a.wav'), true)
+  const p1 = a.log.players[0]
+  assert.equal(mod.play('file:///cache/b.wav'), true)
+  const p2 = a.log.players[1]
+  p1.statusCb({ playing: true, currentTime: 2, duration: 4, didJustFinish: false })
+  assert.equal(events.length, 0)
+  p2.statusCb({ playing: true, currentTime: 0.5, duration: 3, didJustFinish: false })
+  assert.deepEqual(events, [{ playing: true, at: 0.5, dur: 3, done: false }])
+
+  const b = makeAudio()
+  b.audio.createAudioPlayer = () => {
+    throw new Error('nope')
+  }
+  const mod2 = voiceModule(deps({ audio: () => b.audio }))
+  const events2 = []
+  const sub2 = mod2.addListener('player', (e) => events2.push(e))
+  assert.equal(mod2.play('file:///cache/c.wav'), true)
+  assert.deepEqual(events2, [{ playing: false, at: 0, dur: 0, done: true }])
+
+  sub.remove()
+  sub2.remove()
+})

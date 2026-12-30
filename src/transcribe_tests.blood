@@ -205,3 +205,58 @@ test "a recent transcript can be shared and deleted from its row menu" {
     assert t.app.state.transcribe.recent.len() == 0
     assert t.app.state.transcribe.result.id == 4
 }
+
+test "record again after a transcript keeps it in recent" {
+    let clip = Clip { id: 4, text: "First take", dur: 2.0, uri: "file:///cache/rec-1.wav" }
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe, transcribe: Voice { phase: .Result, allowed: true, result: clip } }, draw, on)
+    t.tap("tabs/transcribe/page/scroll/body/result/record-again")
+    assert t.app.state.transcribe.phase is .Starting
+    assert t.called("voice", "recordStart") == "[]"
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/rec-2.wav\"}")
+    assert t.app.state.transcribe.phase is .Recording
+    t.tap("tabs/transcribe/page/scroll/body/rec/rec-actions/stop-rec")
+    assert t.app.state.transcribe.phase is .Stopping
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/rec-2.wav\"}")
+    assert t.app.state.transcribe.phase is .Processing
+    t.reply("voice", 200, "{\"ok\":true,\"text\":\"Second take\",\"dur\":2.0}")
+    assert t.app.state.transcribe.phase is .Result
+    assert t.app.state.transcribe.result.text == "Second take"
+    assert t.app.state.transcribe.recent.len() == 1
+    assert t.app.state.transcribe.recent[0].id == 4
+}
+
+test "cancelling a re-record returns to the transcript" {
+    let clip = Clip { id: 4, text: "First take", dur: 2.0, uri: "file:///cache/rec-1.wav" }
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe, transcribe: Voice { phase: .Result, allowed: true, result: clip } }, draw, on)
+    t.tap("tabs/transcribe/page/scroll/body/result/record-again")
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/rec-2.wav\"}")
+    t.tap("tabs/transcribe/page/scroll/body/rec/rec-actions/cancel-rec")
+    assert t.app.state.transcribe.phase is .Result
+    assert t.app.state.transcribe.result.id == 4
+    assert t.app.state.transcribe.recording == ""
+}
+
+test "denied permission can be retried from the card" {
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe, transcribe: Voice { allowed: true } }, draw, on)
+    t.tap("tabs/transcribe/page/scroll/body/hero/mic")
+    t.reply("voice", 200, "{\"ok\":false,\"denied\":true}")
+    assert t.app.state.transcribe.denied
+    t.tap("tabs/transcribe/page/scroll/body/denied/denied-actions/try-again")
+    assert t.app.state.transcribe.phase is .Starting
+    assert !t.app.state.transcribe.denied
+    assert t.called("voice", "recordStart") == "[]"
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/rec-1.wav\"}")
+    assert t.app.state.transcribe.phase is .Recording
+}
+
+test "a recorder start failure offers a live retry" {
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe, transcribe: Voice { allowed: true } }, draw, on)
+    t.tap("tabs/transcribe/page/scroll/body/hero/mic")
+    t.reply("voice", 200, "{\"ok\":false,\"error\":\"Couldn't start recording\"}")
+    assert t.app.state.transcribe.phase is .Failed
+    assert t.text("tabs/transcribe/page/scroll/body/failed/error-head/title") == "Couldn't start recording"
+    assert t.text("tabs/transcribe/page/scroll/body/failed/error-text/why") == "Couldn't start recording"
+    t.tap("tabs/transcribe/page/scroll/body/failed/error-actions/retry")
+    assert t.app.state.transcribe.phase is .Starting
+    assert t.called("voice", "recordStart") == "[]"
+}

@@ -151,8 +151,9 @@ pub fn transcribe_page(s: State, mut v: native.View<Msg>, look: Look) {
                         v.col("denied", tr_card(look)) { v =>
                             v.text("title", "Microphone is off", tr_title(look))
                             v.text("why", "Allow microphone access in Settings, or type what you said.", tr_note(look))
-                            v.row("denied-actions", native.Style { gap: 8.0 }) { v =>
-                                v.button("settings", "Open settings", .OpenSettings, tr_primary(look))
+                            v.row("denied-actions", native.Style { wrap: true, gap: 8.0 }) { v =>
+                                v.button("try-again", "Try again", .Mic, tr_primary(look))
+                                v.button("settings", "Open settings", .OpenSettings, tr_ghost(look.primary))
                                 v.button("type-instead", "Type instead", .TypeInstead, tr_ghost(look.primary))
                             }
                         }
@@ -241,7 +242,7 @@ pub fn transcribe_page(s: State, mut v: native.View<Msg>, look: Look) {
                     v.col("failed", native.Style { background: look.error_container, radius: 16.0, padding: 16.0, gap: 10.0 }) { v =>
                         v.row("error-head", native.Style { gap: 12.0, align: .Center }) { v =>
                             icon(mut v, "glyph", .Alert, look.on_error_container, 22.0)
-                            v.text("title", "Transcription failed", native.Style { font_size: 16.0, line_height: 24.0, weight: .Medium, color: look.on_error_container })
+                            v.text("title", if t.recording.len() == 0 { "Couldn't start recording" } else { "Transcription failed" }, native.Style { font_size: 16.0, line_height: 24.0, weight: .Medium, color: look.on_error_container })
                         }
                         v.col("error-text", native.Style { gap: 2.0 }) { v =>
                             v.text("why", t.error.clone(), native.Style { font_size: 14.0, line_height: 20.0, color: look.on_error_container })
@@ -270,6 +271,7 @@ pub fn transcribe_page(s: State, mut v: native.View<Msg>, look: Look) {
                                 }
                                 v.button("delete", "Delete", .Delete(.Transcribe, t.result.id), tr_ghost(look.error))
                             }
+                            v.button("record-again", "Record again", .Mic, tr_primary(look))
                         }
                     }
                     tr_recent(s, mut v, look)

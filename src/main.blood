@@ -190,6 +190,15 @@ pub fn tune_title(t: str) -> str {
     t.clone()
 }
 
+pub fn char_len(s: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if (b & 0xC0) != 0x80 { n += 1 }
+    }
+    n
+}
+
 pub fn dur_text(sec: f32) -> str {
     let total: i64 = if sec <= 0.0 { 0 } else { sec.to_i64() }
     let m = total / 60
@@ -374,7 +383,7 @@ pub fn State.clip(s: State, tab: Tab, id: u64) -> Clip {
 }
 
 priv fn discard_rec(mut s: State, mut cmds: native.Cmds<Msg>) {
-    s.transcribe.phase = .Idle
+    s.transcribe.phase = if s.transcribe.result.id != 0 { .Result } else { .Idle }
     s.transcribe.elapsed = 0
     s.transcribe.recording = ""
     s.transcribe.error = ""
@@ -533,9 +542,17 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             }
         }
         .Mic => {
-            if s.transcribe.phase is .Idle {
-                s.transcribe.phase = if s.transcribe.allowed { .Starting } else { .Ask }
-                s.transcribe.denied = false
+            if s.transcribe.phase is .Idle || s.transcribe.phase is .Result {
+                if s.transcribe.denied {
+                    s.transcribe.denied = false
+                    s.transcribe.error = ""
+                    s.transcribe.phase = .Starting
+                } else if s.transcribe.allowed {
+                    s.transcribe.phase = .Starting
+                } else {
+                    s.transcribe.phase = .Ask
+                }
+                s.transcribe.recording = ""
                 s.transcribe.error = ""
             }
         }
@@ -543,9 +560,10 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.transcribe.phase = .Starting
             s.transcribe.denied = false
             s.transcribe.error = ""
+            s.transcribe.recording = ""
         }
         .AskNo => {
-            s.transcribe.phase = .Idle
+            s.transcribe.phase = if s.transcribe.result.id != 0 { .Result } else { .Idle }
         }
         .RecStarted(ok, body) => {
             let st: Started = if ok { std.json.decode<Started>(body) catch { _ => Started {} } } else { Started {} }
@@ -656,11 +674,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             discard_rec(mut s, mut cmds)
         }
         .Retry => {
+            s.transcribe.error = ""
             if s.transcribe.recording.len() > 0 {
                 s.transcribe.phase = .Processing
-                s.transcribe.error = ""
             } else {
-                s.transcribe.phase = .Idle
+                s.transcribe.phase = .Starting
             }
         }
         .Regenerate => {

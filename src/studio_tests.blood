@@ -203,3 +203,9 @@ test "switching tabs stops playback" {
     assert t.app.state.playing == 0
     assert t.called("voice", "stop") == "[]"
 }
+
+test "the counter counts characters, not bytes" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.type_text("tabs/speak/page/scroll/body/text-block/text", "canción")
+    assert t.text("tabs/speak/page/scroll/body/text-block/text-head/count") == "7 / 2000"
+}
