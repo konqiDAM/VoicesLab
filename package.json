@@ -1,13 +1,13 @@
 {
   "name": "blood-native-app",
   "version": "1.0.0",
-  "main": "blood-native/entry",
+  "main": "index.js",
   "scripts": {
     "start": "expo start",
     "ios": "expo start --ios",
     "android": "expo start --android",
     "web": "blood-native web",
-    "test": "blood-native test",
+    "test": "blood-native test && node --test test/",
     "doctor": "blood-native doctor"
   },
   "dependencies": {
