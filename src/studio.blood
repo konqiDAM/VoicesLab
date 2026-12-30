@@ -137,11 +137,11 @@ pub fn studio_page(s: State, tab: Tab, mut v: native.View<Msg>, look: Look) {
                 }
                 if st.error.len() > 0 && !st.busy {
                     v.col("failed", native.Style { background: look.error_container, radius: 16.0, padding: 16.0, gap: 10.0 }) { v =>
-                        v.row("error-head", native.Style { gap: 12.0, align: .Start }) { v =>
+                        v.row("error-head", native.Style { gap: 12.0, align: .Center }) { v =>
                             icon(mut v, "glyph", .Alert, look.on_error_container, 22.0)
                             v.text("title", if tab is .Sing { "Couldn't sing that" } else { "Couldn't generate audio" }, native.Style { font_size: 16.0, line_height: 24.0, weight: .Medium, color: look.on_error_container })
                         }
-                        v.col("error-text", native.Style { flex: 1.0, gap: 2.0 }) { v =>
+                        v.col("error-text", native.Style { gap: 2.0 }) { v =>
                             v.text("why", st.error.clone(), native.Style { font_size: 14.0, line_height: 20.0, color: look.on_error_container })
                         }
                         v.row("error-actions", native.Style { justify: .End }) { v =>

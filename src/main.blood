@@ -39,6 +39,11 @@ pub struct Studio {
     error: str = ""
     result: Clip = Clip {}
     recent: Vec<Clip> = []
+    job: str = ""
+    job_text: str = ""
+    job_voice: str = ""
+    job_tune: str = ""
+    job_lang: Lang = .English
 }
 
 @derive(Eq, std.Json)
@@ -226,10 +231,21 @@ pub fn Studio.clip(st: Studio, id: u64) -> Clip {
     Clip {}
 }
 
-pub fn Studio.complete(mut st: Studio, tab: Tab, lang: Lang, ok: bool, body: str, id: u64) -> bool {
+pub fn Studio.begin(mut st: Studio, tab: Tab, lang: Lang, seq: u64) {
+    st.job = gen_args(tab, st.clone(), lang, seq)
+    st.job_text = st.text.trim().clone()
+    st.job_voice = st.voice.clone()
+    st.job_tune = st.tune.clone()
+    st.job_lang = lang
+    st.busy = true
+    st.error = ""
+}
+
+pub fn Studio.complete(mut st: Studio, tab: Tab, ok: bool, body: str, id: u64) -> bool {
     st.busy = false
     let g: Generated = if ok { std.json.decode<Generated>(body) catch { _ => Generated {} } } else { Generated {} }
     if !g.ok {
+        st.job = ""
         st.error = if g.error.len() > 0 { g.error.clone() } else { REACH }
         return false
     }
@@ -240,13 +256,14 @@ pub fn Studio.complete(mut st: Studio, tab: Tab, lang: Lang, ok: bool, body: str
     }
     st.result = Clip {
         id
-        text: st.text.trim().clone()
-        voice: st.voice.clone()
-        tune: if tab is .Sing { st.tune.clone() } else { "" }
-        lang
+        text: st.job_text.clone()
+        voice: st.job_voice.clone()
+        tune: if tab is .Sing { st.job_tune.clone() } else { "" }
+        lang: st.job_lang
         dur: g.dur
         uri: g.uri.clone()
     }
+    st.job = ""
     true
 }
 
@@ -290,15 +307,13 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Go(tab) => {
             if tab is .Speak {
                 if !s.speak.busy && s.speak.text.trim().len() > 0 {
-                    s.speak.busy = true
-                    s.speak.error = ""
+                    s.speak.begin(.Speak, s.lang, s.seq)
                     cmds.haptic(.Light)
                     cmds.blur()
                 }
             } else if tab is .Sing {
                 if !s.sing.busy && s.sing.text.trim().len() > 0 {
-                    s.sing.busy = true
-                    s.sing.error = ""
+                    s.sing.begin(.Sing, s.lang, s.seq)
                     cmds.haptic(.Light)
                     cmds.blur()
                 }
@@ -307,9 +322,9 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Done(tab, ok, body) => {
             let id = s.seq + 1
             let good = if tab is .Speak {
-                s.speak.complete(tab, s.lang, ok, body.clone(), id)
+                s.speak.complete(tab, ok, body.clone(), id)
             } else {
-                s.sing.complete(tab, s.lang, ok, body.clone(), id)
+                s.sing.complete(tab, ok, body.clone(), id)
             }
             if good {
                 s.seq = id
@@ -362,7 +377,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
         v.tab("sing", native.Tab { title: "Sing", symbol: "music.mic", icon: "sing.png" }, s.tab is .Sing, .Show(.Sing)) { v => studio_page(s, .Sing, mut v, look) }
         v.tab("transcribe", native.Tab { title: "Transcribe", symbol: "mic.fill", icon: "transcribe.png" }, s.tab is .Transcribe, .Show(.Transcribe)) { v => transcribe_page(s, mut v, look) }
     }
-    if s.speak.busy { v.call("speak-call", "voice", "generate", gen_args(.Speak, s.speak, s.lang, s.seq), { move r => .Done(.Speak, r.ok, r.body.clone()) }) }
-    if s.sing.busy { v.call("sing-call", "voice", "generate", gen_args(.Sing, s.sing, s.lang, s.seq), { move r => .Done(.Sing, r.ok, r.body.clone()) }) }
+    if s.speak.busy { v.call("speak-call", "voice", "generate", s.speak.job.clone(), { move r => .Done(.Speak, r.ok, r.body.clone()) }) }
+    if s.sing.busy { v.call("sing-call", "voice", "generate", s.sing.job.clone(), { move r => .Done(.Sing, r.ok, r.body.clone()) }) }
     v.listen("player", "voice", "player", "[]", { move r => .Player(r.body.clone()) })
 }
