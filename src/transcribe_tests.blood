@@ -1,0 +1,83 @@
+namespace app
+
+test "the first mic tap asks, records, stops and transcribes" {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.open_tab("tabs/transcribe")
+    t.tap("tabs/transcribe/page/scroll/body/hero/mic")
+    assert t.app.state.transcribe.phase is .Ask
+    assert t.has("tabs/transcribe/page/scroll/body/rationale")
+    t.tap("tabs/transcribe/page/scroll/body/rationale/ask-actions/allow")
+    assert t.app.state.transcribe.phase is .Starting
+    assert t.called("voice", "recordStart") == "[]"
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/rec-1.wav\"}")
+    assert t.app.state.transcribe.phase is .Recording
+    assert t.app.state.transcribe.allowed
+    t.wait(2000.0)
+    assert t.app.state.transcribe.elapsed == 2
+    assert t.text("tabs/transcribe/page/scroll/body/rec/timer") == "0:02"
+    t.tap("tabs/transcribe/page/scroll/body/rec/rec-actions/stop-rec")
+    assert t.app.state.transcribe.phase is .Stopping
+    assert t.called("voice", "recordStop") == "[]"
+    t.reply("voice", 200, "{\"ok\":true,\"uri\":\"file:///cache/rec-1.wav\"}")
+    assert t.app.state.transcribe.phase is .Processing
+    let args = t.called("voice", "transcribe")
+    assert args.contains("http://192.168.1.21:5002/transcribe")
+    assert args.contains("file:///cache/rec-1.wav")
+    t.reply("voice", 200, "{\"ok\":true,\"text\":\"Hello there\",\"dur\":2.0}")
+    assert t.app.state.transcribe.phase is .Result
+    assert t.app.state.transcribe.result.text == "Hello there"
+    assert t.text("tabs/transcribe/page/scroll/body/result/transcript") == "Hello there"
+    assert t.text("tabs/transcribe/page/scroll/body/result/meta-row/meta") == "0:02 audio"
+}
+
+test "the rationale can be cancelled" {
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe }, draw, on)
+    t.tap("tabs/transcribe/page/scroll/body/hero/mic")
+    assert t.app.state.transcribe.phase is .Ask
+    t.tap("tabs/transcribe/page/scroll/body/rationale/ask-actions/ask-no")
+    assert t.app.state.transcribe.phase is .Idle
+}
+
+test "a transcript can be edited" {
+    let clip = Clip { id: 5, text: "Old words", dur: 3.0, uri: "file:///cache/rec-1.wav" }
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe, transcribe: Voice { phase: .Result, result: clip } }, draw, on)
+    t.type_text("tabs/transcribe/page/scroll/body/result/transcript", "New words")
+    assert t.app.state.transcribe.result.text == "New words"
+}
+
+test "type instead saves a typed transcript" {
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe }, draw, on)
+    t.tap("tabs/transcribe/page/scroll/body/hero/type-instead")
+    assert t.app.state.transcribe.phase is .Manual
+    t.type_text("tabs/transcribe/page/scroll/body/manual-card/manual", "Call the dentist")
+    t.tap("tabs/transcribe/page/scroll/body/manual-card/manual-actions/manual-save")
+    assert t.app.state.transcribe.phase is .Result
+    assert t.app.state.transcribe.result.text == "Call the dentist"
+    assert t.app.state.transcribe.result.dur == 0.0
+    assert t.text("tabs/transcribe/page/scroll/body/result/meta-row/meta") == "Typed"
+}
+
+test "a blank manual save is ignored" {
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe, transcribe: Voice { phase: .Manual, manual: "   " } }, draw, on)
+    t.tap("tabs/transcribe/page/scroll/body/manual-card/manual-actions/manual-save")
+    assert t.app.state.transcribe.phase is .Manual
+}
+
+test "denied permission shows the settings card" {
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe, transcribe: Voice { allowed: true } }, draw, on)
+    t.tap("tabs/transcribe/page/scroll/body/hero/mic")
+    assert t.app.state.transcribe.phase is .Starting
+    t.reply("voice", 200, "{\"ok\":false,\"denied\":true}")
+    assert t.app.state.transcribe.phase is .Idle
+    assert t.app.state.transcribe.denied
+    assert t.has("tabs/transcribe/page/scroll/body/denied")
+    t.tap("tabs/transcribe/page/scroll/body/denied/denied-actions/settings")
+    assert t.called("voice", "settings") == "[]"
+}
+
+test "a second recording skips the rationale" {
+    let t = native.Test.open<State, Msg>(State { tab: .Transcribe, transcribe: Voice { allowed: true } }, draw, on)
+    t.tap("tabs/transcribe/page/scroll/body/hero/mic")
+    assert t.app.state.transcribe.phase is .Starting
+    assert t.called("voice", "recordStart") == "[]"
+}

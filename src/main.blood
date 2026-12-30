@@ -524,6 +524,116 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 s.snap = Snapshot {}
             }
         }
+        .Mic => {
+            if s.transcribe.phase is .Idle {
+                s.transcribe.phase = if s.transcribe.allowed { .Starting } else { .Ask }
+                s.transcribe.denied = false
+                s.transcribe.error = ""
+            }
+        }
+        .Allow => {
+            s.transcribe.phase = .Starting
+            s.transcribe.denied = false
+            s.transcribe.error = ""
+        }
+        .AskNo => {
+            s.transcribe.phase = .Idle
+        }
+        .RecStarted(ok, body) => {
+            let st: Started = if ok { std.json.decode<Started>(body) catch { _ => Started {} } } else { Started {} }
+            if ok && st.ok && st.uri.len() > 0 {
+                s.transcribe.phase = .Recording
+                s.transcribe.elapsed = 0
+                s.transcribe.allowed = true
+                s.transcribe.denied = false
+                s.transcribe.error = ""
+                s.transcribe.recording = st.uri.clone()
+                cmds.haptic(.Light)
+            } else if st.denied {
+                s.transcribe.phase = .Idle
+                s.transcribe.denied = true
+                s.transcribe.allowed = false
+            } else {
+                s.transcribe.phase = .Failed
+                s.transcribe.error = if st.error.len() > 0 { st.error.clone() } else { REACH.clone() }
+                cmds.haptic(.Error)
+            }
+        }
+        .Tick => {
+            if s.transcribe.phase is .Recording && s.transcribe.elapsed < 600 {
+                s.transcribe.elapsed += 1
+            }
+        }
+        .StopRec => {
+            if s.transcribe.phase is .Recording {
+                s.transcribe.phase = .Stopping
+            }
+        }
+        .RecStopped(ok, body) => {
+            let st: Started = if ok { std.json.decode<Started>(body) catch { _ => Started {} } } else { Started {} }
+            if ok && st.ok {
+                if st.uri.len() > 0 { s.transcribe.recording = st.uri.clone() }
+                s.transcribe.phase = .Processing
+                s.transcribe.error = ""
+            } else {
+                s.transcribe.phase = .Failed
+                s.transcribe.error = if st.error.len() > 0 { st.error.clone() } else { "Couldn't finish recording" }
+                cmds.haptic(.Error)
+            }
+        }
+        .TransDone(ok, body) => {
+            let h: Heard = if ok { std.json.decode<Heard>(body) catch { _ => Heard {} } } else { Heard {} }
+            if h.ok {
+                let id = s.seq + 1
+                if s.transcribe.result.id != 0 {
+                    let old = s.transcribe.result.clone()
+                    s.transcribe.recent.push(move old)
+                }
+                s.transcribe.result = Clip { id, text: h.text.clone(), dur: h.dur, uri: s.transcribe.recording.clone() }
+                s.transcribe.phase = .Result
+                s.seq = id
+                cmds.haptic(.Success)
+                s.say("Transcript ready", "${dur_text(h.dur)} audio")
+            } else {
+                s.transcribe.phase = .Failed
+                s.transcribe.error = if h.error.len() > 0 { h.error.clone() } else { REACH.clone() }
+                cmds.haptic(.Error)
+            }
+        }
+        .TypeInstead => {
+            s.transcribe.phase = .Manual
+            s.transcribe.manual = ""
+            s.transcribe.error = ""
+        }
+        .ManualText(t) => {
+            s.transcribe.manual = move t
+        }
+        .ManualSave => {
+            let text = s.transcribe.manual.trim()
+            if text.len() == 0 { return }
+            let id = s.seq + 1
+            if s.transcribe.result.id != 0 {
+                let old = s.transcribe.result.clone()
+                s.transcribe.recent.push(move old)
+            }
+            s.transcribe.result = Clip { id, text: text.clone(), dur: 0.0, uri: "" }
+            s.transcribe.phase = .Result
+            s.transcribe.manual = ""
+            s.seq = id
+            s.say("Transcript saved", "Typed by hand")
+        }
+        .ManualCancel => {
+            s.transcribe.phase = .Idle
+            s.transcribe.manual = ""
+        }
+        .TransEdit(t) => {
+            if s.transcribe.result.id != 0 {
+                s.transcribe.result.text = move t
+            }
+        }
+        .OpenSettings => {
+            cmds.call("voice", "settings", "[]")
+        }
         _ => {}
     }
 }
@@ -535,6 +645,10 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
         v.tab("sing", native.Tab { title: "Sing", symbol: "music.mic", icon: "sing.png" }, s.tab is .Sing, .Show(.Sing)) { v => studio_page(s, .Sing, mut v, look) }
         v.tab("transcribe", native.Tab { title: "Transcribe", symbol: "mic.fill", icon: "transcribe.png" }, s.tab is .Transcribe, .Show(.Transcribe)) { v => transcribe_page(s, mut v, look) }
     }
+    if s.transcribe.phase is .Starting { v.call("rec-start", "voice", "recordStart", "[]", { move r => .RecStarted(r.ok, r.body.clone()) }) }
+    if s.transcribe.phase is .Stopping { v.call("rec-stop", "voice", "recordStop", "[]", { move r => .RecStopped(r.ok, r.body.clone()) }) }
+    if s.transcribe.phase is .Processing { v.call("transcribe", "voice", "transcribe", "[${native.quoted(STT_URL)},${native.quoted(s.transcribe.recording)}]", { move r => .TransDone(r.ok, r.body.clone()) }) }
+    if s.transcribe.phase is .Recording { v.every("tick", 1000.0, .Tick) }
     if s.speak.busy { v.call("speak-call", "voice", "generate", s.speak.job.clone(), { move r => .Done(.Speak, r.ok, r.body.clone()) }) }
     if s.sing.busy { v.call("sing-call", "voice", "generate", s.sing.job.clone(), { move r => .Done(.Sing, r.ok, r.body.clone()) }) }
     v.listen("player", "voice", "player", "[]", { move r => .Player(r.body.clone()) })
