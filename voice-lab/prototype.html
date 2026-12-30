@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Lab — prototype</title>
+<style>
+/* ---------- tokens (M3 roles; light-dark follows data-theme or the system) ---------- */
+:root {
+  color-scheme: light dark;
+  --primary: light-dark(#4F46E5, #C0C1FF);
+  --onPrimary: light-dark(#FFFFFF, #2A249B);
+  --primaryContainer: light-dark(#E0E0FF, #433CA6);
+  --onPrimaryContainer: light-dark(#1B1464, #E0E0FF);
+  --surface: light-dark(#FDFBFF, #131318);
+  --surfaceContainerLow: light-dark(#F7F5FC, #18181D);
+  --surfaceContainer: light-dark(#F1EFF7, #1F1F25);
+  --surfaceContainerHigh: light-dark(#E9E7F0, #2A2A31);
+  --onSurface: light-dark(#1B1B21, #E4E1E9);
+  --onSurfaceVariant: light-dark(#46464F, #C7C5D0);
+  --outline: light-dark(#767680, #91909A);
+  --outlineVariant: light-dark(#C7C5D0, #46464F);
+  --error: light-dark(#B3261E, #F2B8B5);
+  --onError: light-dark(#FFFFFF, #601410);
+  --errorContainer: light-dark(#F9DEDC, #8C1D18);
+  --onErrorContainer: light-dark(#410E0B, #F9DEDC);
+  --inverseSurface: light-dark(#303036, #E4E1E9);
+  --inverseOnSurface: light-dark(#F1EFF7, #303036);
+  --inversePrimary: light-dark(#C0C1FF, #4F46E5);
+  --scrim: rgba(0, 0, 0, 0.32);
+  --shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+}
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+body[data-variant="teal"] {
+  --primary: light-dark(#006A6A, #4FD8D8);
+  --onPrimary: light-dark(#FFFFFF, #003737);
+  --primaryContainer: light-dark(#9CF6F6, #005050);
+  --onPrimaryContainer: light-dark(#002020, #9CF6F6);
+  --surface: light-dark(#F8FAF9, #101414);
+  --surfaceContainerLow: light-dark(#F1F5F4, #141919);
+  --surfaceContainer: light-dark(#EBF1F0, #1B2120);
+  --surfaceContainerHigh: light-dark(#E2E9E8, #262D2C);
+  --onSurface: light-dark(#171D1D, #DFE4E3);
+  --onSurfaceVariant: light-dark(#3F4948, #BEC9C8);
+  --outline: light-dark(#6F7979, #889392);
+  --outlineVariant: light-dark(#BEC9C8, #3F4948);
+  --inversePrimary: light-dark(#9CF6F6, #006A6A);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  display: flex; flex-direction: column;
+  background: var(--surfaceContainerLow); color: var(--onSurface);
+  font-family: "Inter Variable", Inter, Roboto, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.tabular { font-variant-numeric: tabular-nums; }
+.muted { color: var(--onSurfaceVariant); }
+.small { font-size: 12px; line-height: 16px; }
+
+/* ---------- prototype bar ---------- */
+.bar { height: 36px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--outlineVariant); background: var(--surfaceContainer); font-size: 12px; }
+.bar .spacer { flex: 1; }
+.seg { display: flex; gap: 2px; background: var(--surfaceContainerHigh); border-radius: 8px; padding: 2px; }
+.seg button { height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--onSurfaceVariant); font-size: 12px; font-weight: 500; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--onSurface); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+.bar .tog { height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--onSurfaceVariant); font-size: 12px; font-weight: 500; cursor: pointer; }
+.bar .tog[aria-pressed="true"] { background: var(--primaryContainer); color: var(--onPrimaryContainer); }
+
+/* ---------- phone frame ---------- */
+.phone-host { flex: 1; min-height: 0; display: grid; place-items: center; padding: 16px; }
+.phone {
+  position: relative;
+  width: 390px; height: 100%; max-height: 760px; flex: none;
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 36px; background: var(--surface); color: var(--onSurface);
+  box-shadow: var(--shadow), 0 0 0 0.5px var(--outlineVariant);
+}
+@media (max-width: 700px) {
+  .phone-host { display: block; padding: 0; }
+  .phone { width: 100%; height: 100%; max-height: none; border-radius: 0; box-shadow: none; }
+}
+.status { height: 26px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; font-size: 12px; font-weight: 500; }
+.status svg { display: block; }
+.status .icons { display: flex; align-items: center; gap: 5px; }
+
+.appbar { height: 64px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+.appbar h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; letter-spacing: 0; }
+.appbar .spacer { flex: 1; }
+.lang { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surfaceContainerHigh); }
+.lang button { height: 38px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--onSurfaceVariant); font-size: 14px; font-weight: 500; cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--primaryContainer); color: var(--onPrimaryContainer); }
+
+.content { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 16px 24px; display: flex; flex-direction: column; gap: 16px; scrollbar-width: none; }
+.content::-webkit-scrollbar { display: none; }
+
+/* ---------- nav bar ---------- */
+.nav { height: 64px; flex: none; display: flex; background: var(--surfaceContainer); }
+.nav button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: transparent; color: var(--onSurfaceVariant); font-size: 12px; line-height: 16px; font-weight: 500; cursor: pointer; }
+.nav .pill { width: 56px; height: 30px; display: grid; place-items: center; border-radius: 15px; }
+.nav button[aria-selected="true"] { color: var(--primary); }
+.nav button[aria-selected="true"] .pill { background: var(--primaryContainer); }
+
+/* ---------- shared controls ---------- */
+.field-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--onSurfaceVariant); margin-bottom: 6px; }
+.counter { font-size: 12px; line-height: 16px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--onSurfaceVariant); }
+.counter.at-max { color: var(--error); font-weight: 500; }
+.field { display: block; width: 100%; min-height: 104px; padding: 12px 14px; border: 1px solid var(--outline); border-radius: 12px; background: var(--surface); color: var(--onSurface); font: inherit; font-size: 16px; line-height: 24px; resize: none; }
+.field::placeholder { color: var(--onSurfaceVariant); opacity: .7; }
+.field:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px; border: 1px solid var(--outline); border-radius: 10px; background: transparent; color: var(--onSurfaceVariant); font-size: 14px; font-weight: 500; cursor: pointer; }
+.chip[aria-checked="true"] { background: var(--primaryContainer); border-color: var(--primaryContainer); color: var(--onPrimaryContainer); }
+.chip:active { transform: scale(.98); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: transparent; font-size: 14px; line-height: 20px; font-weight: 500; cursor: pointer; transition: background 100ms, opacity 100ms; }
+.btn.primary { background: var(--primary); color: var(--onPrimary); }
+.btn.tonal { background: var(--primaryContainer); color: var(--onPrimaryContainer); }
+.btn.ghost { color: var(--primary); padding: 0 12px; }
+.btn.ghost.danger-text { color: var(--error); }
+.btn.danger { background: var(--error); color: var(--onError); }
+.btn.small { height: 44px; padding: 0 14px; border-radius: 22px; font-size: 14px; }
+.btn.big { width: 100%; }
+.btn.icon { width: 44px; height: 44px; padding: 0; border-radius: 50%; flex: none; }
+.btn:disabled { background: color-mix(in srgb, var(--onSurface) 12%, transparent); color: color-mix(in srgb, var(--onSurface) 38%, transparent); cursor: default; }
+.btn:active:not(:disabled) { transform: scale(.98); }
+
+.card { background: var(--surfaceContainer); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.card h3 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.card p { margin: 0; font-size: 14px; line-height: 20px; color: var(--onSurfaceVariant); }
+.card .row-end { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+.section { display: flex; flex-direction: column; gap: 4px; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.section-head h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.recent { display: flex; flex-direction: column; }
+.recent-row { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 6px 0; }
+.recent-row + .recent-row { border-top: 1px solid var(--outlineVariant); }
+.row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; border: 0; background: transparent; text-align: left; cursor: pointer; border-radius: 8px; }
+.row-main:hover { background: var(--surfaceContainer); }
+.row-title { font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-meta { font-size: 12px; line-height: 16px; color: var(--onSurfaceVariant); }
+
+.empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px; border-radius: 16px; background: var(--surfaceContainer); text-align: center; }
+.empty .line { font-size: 16px; line-height: 24px; font-weight: 500; }
+.empty span + span { font-size: 14px; line-height: 20px; color: var(--onSurfaceVariant); }
+
+/* ---------- player ---------- */
+.player-top { display: flex; align-items: center; gap: 12px; }
+.play-btn { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--primary); color: var(--onPrimary); cursor: pointer; }
+.play-btn:active { transform: scale(.96); }
+.wave { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 32px; overflow: hidden; }
+.wave i { width: 3px; flex: none; border-radius: 1.5px; background: var(--outlineVariant); }
+.wave i.on { background: var(--primary); }
+.player-top .time { flex: none; font-size: 12px; line-height: 16px; color: var(--onSurfaceVariant); }
+.player-title { font-size: 14px; line-height: 20px; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.player-meta { font-size: 12px; line-height: 16px; color: var(--onSurfaceVariant); }
+.player-actions { display: flex; align-items: center; gap: 4px; margin: -4px -4px -4px 0; }
+
+/* ---------- transcribe ---------- */
+.recorder { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 8px 12px; text-align: center; }
+.mic-btn { width: 88px; height: 88px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--primaryContainer); color: var(--onPrimaryContainer); cursor: pointer; box-shadow: 0 0 0 8px var(--surfaceContainer); }
+.mic-btn:active { transform: scale(.97); }
+.rec-label { font-size: 16px; line-height: 24px; font-weight: 500; }
+.rec-hint { font-size: 14px; line-height: 20px; color: var(--onSurfaceVariant); max-width: 280px; }
+.rec-top { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--error); animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.timer { font-size: 36px; line-height: 44px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.levels { display: flex; align-items: center; justify-content: center; gap: 3px; height: 56px; }
+.levels i { width: 4px; height: 100%; border-radius: 2px; background: var(--primary); transform: scaleY(.3); animation: level 900ms ease-in-out infinite alternate; }
+@keyframes level { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
+.rec-actions { display: flex; align-items: center; justify-content: center; gap: 40px; margin-top: 8px; }
+.round { width: 56px; height: 56px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; }
+.round.ghost { background: var(--surfaceContainerHigh); color: var(--onSurface); }
+.round.stop { width: 72px; height: 72px; background: var(--primary); color: var(--onPrimary); }
+.round:active { transform: scale(.96); }
+
+.spinner { width: 28px; height: 28px; flex: none; border-radius: 50%; border: 3px solid var(--primaryContainer); border-top-color: var(--primary); animation: spin 800ms linear infinite; }
+.spinner.sm { width: 16px; height: 16px; border-width: 2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sk { display: block; background: var(--surfaceContainerHigh); border-radius: 8px; animation: pulse 1.4s ease-in-out infinite; }
+.sk-circle { width: 48px; height: 48px; border-radius: 50%; flex: none; }
+.sk-line { height: 12px; }
+.sk-line.sm { height: 9px; }
+.sk-row { display: flex; align-items: center; gap: 12px; }
+.sk-note { font-size: 12px; line-height: 16px; color: var(--onSurfaceVariant); }
+@keyframes pulse { 50% { opacity: .45; } }
+
+/* ---------- menu, dialog, toast ---------- */
+.menu { position: fixed; z-index: 60; min-width: 190px; padding: 8px 0; border-radius: 12px; background: var(--surfaceContainerHigh); box-shadow: 0 8px 28px rgba(0,0,0,.28), 0 0 0 0.5px var(--outlineVariant); }
+.menu-item { width: 100%; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border: 0; background: transparent; color: var(--onSurface); font-size: 14px; text-align: left; cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--surfaceContainer); }
+.menu-item[data-intent="danger"] { color: var(--error); }
+.menu-sep { height: 1px; margin: 6px 0; background: var(--outlineVariant); }
+
+.scrim { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px; background: var(--scrim); }
+.dialog { width: 100%; max-width: 312px; padding: 24px; border-radius: 28px; background: var(--surfaceContainerHigh); box-shadow: 0 24px 60px rgba(0,0,0,.32); display: flex; flex-direction: column; gap: 12px; }
+.dialog h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; }
+.dialog p { margin: 0; font-size: 14px; line-height: 20px; color: var(--onSurfaceVariant); }
+.dialog .row-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+.toast { position: absolute; z-index: 80; left: 50%; bottom: 80px; transform: translateX(-50%); max-width: min(360px, calc(100vw - 32px)); display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--inverseSurface); color: var(--inverseOnSurface); box-shadow: 0 8px 28px rgba(0,0,0,.3); }
+.toast svg { flex: none; }
+.toast-text { display: flex; flex-direction: column; min-width: 0; padding: 4px 0; }
+.toast-text strong { font-size: 14px; line-height: 20px; font-weight: 500; }
+.toast-text span { font-size: 12px; line-height: 16px; opacity: .8; }
+.toast-action { flex: none; height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--inversePrimary); font-size: 14px; font-weight: 500; cursor: pointer; }
+
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .levels i { transform: scaleY(.5); }
+}
+</style>
+</head>
+<body data-variant="indigo">
+<!--
+  Voice Lab — phone prototype (390 wide, light + dark)
+  Screens: bottom tabs Speak | Sing | Transcribe
+    Speak: text + voice chips + language (EN/ES) → Generate → player card + Recent
+    Sing: lyrics + voice chips + tune chips + language → Sing → player card + Recent
+    Transcribe: mic → permission rationale → recording (stop / cancel) → processing → transcript (copy, share, regenerate, delete)
+  State: variant, tab, lang, simulateError, loading, speak{text,voice,busy,error,result,recent}, sing{lyrics,voice,tune,busy,error,result,recent}, transcribe{phase,permission,elapsed,error,result,recent,manual}
+  Variants: A indigo / B teal (accent palette)
+  Faked: Generate waits 1.4 s (Speak) / 1.8 s (Sing); Transcribe waits 1.4 s; playback is a timer; Share shows a toast; "Simulate error" makes Generate and Transcribe fail with an inline card + Retry
+  Out of scope: real audio, real system permission dialog, voice cloning upload, saved clips across restarts
+-->
+<div class="bar" role="toolbar" aria-label="Prototype controls">
+  <div class="seg" id="variants" role="group" aria-label="Palette">
+    <button type="button" data-variant="indigo" aria-pressed="true">A indigo</button>
+    <button type="button" data-variant="teal" aria-pressed="false">B teal</button>
+  </div>
+  <button type="button" class="tog" id="simulate" aria-pressed="false">Simulate error</button>
+  <span class="spacer"></span>
+  <button type="button" class="tog" id="reset">Reset</button>
+</div>
+
+<div class="phone-host">
+  <div class="phone">
+    <div class="status" aria-hidden="true">
+      <span>9:41</span>
+      <span class="icons">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19v-4M9.5 19v-7M15 19V8M20.5 19V5"/></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 9.5a12 12 0 0 1 17 0M6.5 12.8a8 8 0 0 1 11 0M9.8 16a3.4 3.4 0 0 1 4.4 0"/><circle cx="12" cy="19" r="0.8" fill="currentColor"/></svg>
+        <svg width="20" height="15" viewBox="0 0 26 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="3" width="19" height="10" rx="2.5"/><path d="M23.5 6.5v3" stroke-linecap="round"/><rect x="4" y="5.5" width="12" height="5" rx="1" fill="currentColor" stroke="none"/></svg>
+      </span>
+    </div>
+    <header class="appbar" id="appbar"></header>
+    <main class="content" id="content"></main>
+    <nav class="nav" id="nav" role="tablist" aria-label="Sections"></nav>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+</div>
+
+<div class="menu" id="menu" role="menu" hidden></div>
+
+<div class="scrim" id="scrim" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <h2 id="dialog-title">Discard recording?</h2>
+    <p>The recording will be deleted and not transcribed.</p>
+    <div class="row-end">
+      <button type="button" class="btn ghost" id="keep-rec">Keep recording</button>
+      <button type="button" class="btn danger" id="discard-rec">Discard</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = "proto-voice-lab";
+
+  var LABEL = { eponine: "Eponine", eve: "Eve", jane: "Jane", mary: "Mary", itskxtlyn: "Itskxtlyn", candela: "Candela", borja: "Borja", chimera_female: "Female", chimera_male: "Male", chimera_child: "Child" };
+  var VOICES = { english: ["eponine", "eve", "jane", "mary", "itskxtlyn"], spanish: ["candela", "borja"] };
+  var SING_VOICES = ["chimera_female", "chimera_male", "chimera_child"];
+  var TUNES = ["joyful", "somber", "playful", "gentle", "dreamy", "twinkle"];
+  var SAMPLE_TRANSCRIPTS = [
+    "Remind me to call the dentist tomorrow morning at nine.",
+    "Hey, are we still on for dinner on Friday?",
+    "The quick brown fox jumps over the lazy dog."
+  ];
+
+  var PATHS = {
+    speaker: '<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4z"/><path d="M15.5 8.8a4.5 4.5 0 0 1 0 6.4"/><path d="M18.2 6.2a8 8 0 0 1 0 11.6"/>',
+    music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/>',
+    play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
+    pause: '<rect x="7" y="5.5" width="3.5" height="13" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1" fill="currentColor" stroke="none"/>',
+    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.6M8.2 13.2l7.6 4.6"/>',
+    more: '<circle cx="12" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.7" fill="currentColor" stroke="none"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5.5M14 11v5.5"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+    refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V13"/><circle cx="12" cy="16.6" r="0.7" fill="currentColor"/>',
+    keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'
+  };
+  function ic(name, size, sw) {
+    return '<svg width="' + (size || 24) + '" height="' + (size || 24) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 1.75) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + PATHS[name] + "</svg>";
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
+  }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function fmt(sec) { sec = Math.max(0, Math.floor(sec + 0.0001)); return Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2); }
+
+  function seed() {
+    return {
+      variant: "indigo", tab: "speak", lang: "english", simulateError: false, loading: true,
+      speak: {
+        text: "", voice: "eve", busy: false, error: null, result: null,
+        recent: [
+          { id: "c1", text: "Hello from the Voice Lab. This is a test of the text to speech service.", voice: "eve", lang: "english", dur: 4.2, when: "2 min ago", seed: 3 },
+          { id: "c2", text: "Buenos días, ¿cómo estás? Espero que todo vaya bien por casa.", voice: "candela", lang: "spanish", dur: 3.4, when: "18 min ago", seed: 7 },
+          { id: "c3", text: "This is a longer sample line to check how a long title truncates cleanly in the recent list when the text overflows the row", voice: "jane", lang: "english", dur: 9.1, when: "1 h ago", seed: 11 }
+        ]
+      },
+      sing: {
+        lyrics: "", voice: "chimera_female", tune: "joyful", busy: false, error: null, result: null,
+        recent: [
+          { id: "s1", text: "Twinkle, twinkle, little star, how I wonder what you are.", voice: "chimera_female", lang: "english", tune: "twinkle", dur: 12.4, when: "25 min ago", seed: 5 },
+          { id: "s2", text: "Cumpleaños feliz, te deseamos a ti.", voice: "chimera_male", lang: "spanish", tune: "joyful", dur: 8.7, when: "2 h ago", seed: 9 }
+        ]
+      },
+      transcribe: {
+        phase: "idle", permission: false, elapsed: 0, error: null, result: null, manual: "",
+        recent: [ { id: "t1", text: "Remind me to call the dentist tomorrow morning at nine.", dur: 3.2, when: "10 min ago" } ]
+      }
+    };
+  }
+
+  var state = seed();
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (saved && typeof saved === "object") {
+      ["variant", "tab", "lang", "simulateError"].forEach(function (k) { if (saved[k] != null) state[k] = saved[k]; });
+      ["speak", "sing", "transcribe"].forEach(function (k) { if (saved[k] && typeof saved[k] === "object") state[k] = saved[k]; });
+      state.speak.busy = false; state.sing.busy = false;
+      if (["recording", "processing", "rationale", "error"].indexOf(state.transcribe.phase) >= 0) { state.transcribe.phase = "idle"; state.transcribe.elapsed = 0; }
+      if (state.tab !== "speak" && state.tab !== "sing" && state.tab !== "transcribe") state.tab = "speak";
+    }
+  } catch (e) {}
+  state.loading = true;
+
+  var rt = { playing: null, pos: 0, clip: null, playTimer: null, recTimer: null, trTimer: null, toastTimer: null, undo: null, menu: null, dialog: false };
+
+  function save() {
+    try {
+      var copy = JSON.parse(JSON.stringify(state));
+      delete copy.loading;
+      localStorage.setItem(KEY, JSON.stringify(copy));
+    } catch (e) {}
+  }
+
+  function clipById(tab, id) {
+    var s = state[tab];
+    if (s.result && s.result.id === id) return s.result;
+    for (var i = 0; i < (s.recent || []).length; i++) if (s.recent[i].id === id) return s.recent[i];
+    return null;
+  }
+  function durFor(text) { return Math.round(Math.max(1.2, Math.min(60, text.length * 0.06)) * 10) / 10; }
+  function seedFor(text) { var n = 0; for (var i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) % 9973; return n; }
+
+  /* ---------- views ---------- */
+  function chipRow(items, selected, attr, role) {
+    return '<div class="chips" role="radiogroup" aria-label="' + role + '">' + items.map(function (v) {
+      var on = v === selected;
+      return '<button type="button" class="chip" role="radio" aria-checked="' + on + '" data-' + attr + '="' + v + '">' + (on ? ic("check", 16, 2) : "") + esc(LABEL[v] || cap(v)) + "</button>";
+    }).join("") + "</div>";
+  }
+
+  function waveBars(seed, pct) {
+    var out = "", n = 36;
+    for (var i = 0; i < n; i++) {
+      var x = Math.sin(seed * 97 + i * 13.7) * 43758.5453;
+      x = x - Math.floor(x);
+      var h = 6 + Math.round(x * 22);
+      out += '<i class="' + (i / n * 100 < pct ? "on" : "") + '" style="height:' + h + 'px"></i>';
+    }
+    return out;
+  }
+
+  function playerCard(clip, tab) {
+    var playing = rt.playing === clip.id;
+    var pct = playing ? Math.min(100, rt.pos / clip.dur * 100) : 0;
+    return '<div class="card player" data-clip="' + clip.id + '">' +
+      '<div class="player-top">' +
+        '<button type="button" class="play-btn" data-play="' + clip.id + '" aria-label="' + (playing ? "Pause" : "Play") + '">' + ic(playing ? "pause" : "play", 22) + "</button>" +
+        '<div class="wave" aria-hidden="true">' + waveBars(clip.seed || 1, pct) + "</div>" +
+        '<span class="time tabular">' + fmt(playing ? rt.pos : 0) + " / " + fmt(clip.dur) + "</span>" +
+      "</div>" +
+      '<div class="player-title">' + esc(clip.text) + "</div>" +
+      '<div class="player-meta">' + esc(LABEL[clip.voice] || clip.voice) + " · " + esc(clip.lang) + (clip.tune ? " · " + esc(clip.tune) : "") + "</div>" +
+      '<div class="player-actions">' +
+        '<button type="button" class="btn ghost small" data-share="' + tab + ":" + clip.id + '">' + ic("share", 18) + "Share</button>" +
+        '<button type="button" class="btn ghost icon" data-menu="' + tab + ":" + clip.id + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (rt.menu === tab + ":" + clip.id) + '">' + ic("more", 20) + "</button>" +
+      "</div>" +
+    "</div>";
+  }
+
+  function skeletonCard(note) {
+    return '<div class="card" aria-busy="true" aria-label="Working">' +
+      '<div class="sk-row"><span class="sk sk-circle"></span><div style="flex:1"><span class="sk sk-line" style="width:64%"></span><span class="sk sk-line sm" style="width:38%;margin-top:8px"></span></div></div>' +
+      '<span class="sk sk-line" style="width:86%"></span>' +
+      '<span class="sk sk-line" style="width:54%"></span>' +
+      (note ? '<span class="sk-note">' + esc(note) + "</span>" : "") +
+    "</div>";
+  }
+
+  function errorCard(title, body, actions) {
+    return '<div class="card" role="alert" style="background:var(--errorContainer);color:var(--onErrorContainer)">' +
+      '<div class="sk-row" style="gap:12px;align-items:flex-start">' + ic("alert", 22) +
+        '<div><h3 style="color:inherit">' + esc(title) + '</h3><p style="color:inherit;margin-top:2px">' + esc(body) + "</p></div>" +
+      "</div>" +
+      '<div class="row-end">' + actions + "</div>" +
+    "</div>";
+  }
+
+  function recentSkeleton() {
+    var h = "";
+    for (var i = 0; i < 3; i++) h += '<div class="recent-row"><span class="sk sk-circle" style="width:44px;height:44px"></span><div class="row-main"><span class="sk sk-line" style="width:70%"></span><span class="sk sk-line sm" style="width:38%;margin-top:6px"></span></div></div>';
+    return h;
+  }
+
+  function recentList(tab) {
+    var s = state[tab];
+    var title = tab === "transcribe" ? "Recent transcripts" : "Recent";
+    var h = '<div class="section"><div class="section-head"><h2>' + title + "</h2>" + (state.loading ? "" : '<span class="muted small">' + s.recent.length + "</span>") + "</div>";
+    if (state.loading) return h + '<div class="recent">' + recentSkeleton() + "</div></div>";
+    if (s.recent.length === 0) {
+      return h + '<div class="empty"><span class="line">' + (tab === "transcribe" ? "No transcripts yet" : "Nothing yet") + "</span><span>" + (tab === "transcribe" ? "Tap the mic and say something" : "Pick a voice and write something to hear it") + "</span></div></div>";
+    }
+    h += '<div class="recent">' + s.recent.map(function (c) {
+      var lead, meta;
+      if (tab === "transcribe") {
+        lead = '<button type="button" class="btn ghost icon" data-copy="' + c.id + '" aria-label="Copy transcript">' + ic("copy", 20) + "</button>";
+        meta = (c.dur ? fmt(c.dur) + " audio" : "Typed") + " · " + esc(c.when);
+      } else {
+        var playing = rt.playing === c.id;
+        lead = '<button type="button" class="btn ghost icon" data-play="' + c.id + '" aria-label="' + (playing ? "Pause" : "Play") + '">' + ic(playing ? "pause" : "play", 20) + "</button>";
+        meta = esc(LABEL[c.voice] || c.voice) + " · " + fmt(c.dur) + " · " + esc(c.when);
+      }
+      return '<div class="recent-row">' + lead +
+        '<button type="button" class="row-main" data-open="' + c.id + '"><span class="row-title">' + esc(c.text) + '</span><span class="row-meta">' + meta + "</span></button>" +
+        '<button type="button" class="btn ghost icon" data-menu="' + tab + ":" + c.id + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (rt.menu === tab + ":" + c.id) + '">' + ic("more", 20) + "</button>" +
+      "</div>";
+    }).join("") + "</div></div>";
+    return h;
+  }
+
+  function composer(s, kind) {
+    var isSing = kind === "sing";
+    var max = isSing ? 1000 : 2000;
+    var text = isSing ? s.lyrics : s.text;
+    var voices = isSing ? SING_VOICES : VOICES[state.lang];
+    var h = "";
+    h += '<div><div class="field-label"><label for="' + kind + '-text">' + (isSing ? "Lyrics" : "Text") + '</label><span class="counter' + (text.length >= max ? " at-max" : "") + '" id="counter">' + text.length + " / " + max + "</span></div>";
+    h += '<textarea class="field" id="' + kind + '-text" maxlength="' + max + '" rows="3" placeholder="' + (isSing ? "Write a line or two to sing…" : "Write something to say…") + '" aria-label="' + (isSing ? "Lyrics" : "Text to speak") + '">' + esc(text) + "</textarea></div>";
+    h += '<div><div class="field-label"><span>Voice</span><span class="small muted">' + (isSing ? "CHIMERA" : state.lang === "english" ? "Pocket" : "Phonon") + '</span></div>' + chipRow(voices, s.voice, "voice", "Voice") + "</div>";
+    if (isSing) h += '<div><div class="field-label"><span>Tune</span></div>' + chipRow(TUNES, s.tune, "tune", "Tune") + "</div>";
+    var ready = text.trim() && !s.busy;
+    h += '<button type="button" class="btn primary big" id="generate"' + (ready ? "" : " disabled") + ">" + (s.busy ? '<span class="spinner sm"></span>' + (isSing ? "Singing…" : "Generating…") : isSing ? "Sing" : "Generate") + "</button>";
+    if (s.busy) h += skeletonCard(isSing ? "Rendering melody and voice — the first run can take up to a minute" : "The first run can take up to a minute");
+    if (s.error) h += errorCard(isSing ? "Couldn't sing that" : "Couldn't generate audio", s.error, '<button type="button" class="btn primary small" id="retry-gen">Retry</button>');
+    if (s.result) h += playerCard(s.result, kind);
+    h += recentList(kind);
+    return h;
+  }
+
+  function transcribeView() {
+    var t = state.transcribe;
+    var h = "";
+    if (t.phase === "idle") {
+      h += '<div class="recorder">' +
+        '<button type="button" class="mic-btn" id="record" aria-label="Start recording">' + ic("mic", 38, 1.75) + "</button>" +
+        '<div class="rec-label">Tap to record</div>' +
+        '<div class="rec-hint">Speech is transcribed on your Voice Lab server at 192.168.1.21</div>' +
+        '<button type="button" class="btn ghost small" id="type-instead">' + ic("keyboard", 18) + "Type instead</button>" +
+      "</div>";
+      h += recentList("transcribe");
+    } else if (t.phase === "rationale") {
+      h += '<div class="card">' +
+        '<h3>Microphone access</h3>' +
+        "<p>Voice Lab uses your microphone to transcribe speech. Audio goes to your server at 192.168.1.21 on your home network.</p>" +
+        '<div class="row-end"><button type="button" class="btn primary" id="allow">Continue</button></div>' +
+      "</div>";
+    } else if (t.phase === "recording") {
+      var bars = "";
+      for (var i = 0; i < 22; i++) {
+        var ms = 900;
+        var delay = ((i * 137) % ms) - ms;
+        bars += '<i style="animation-delay:' + delay + 'ms;animation-duration:' + (700 + (i * 53) % 500) + 'ms"></i>';
+      }
+      h += '<div class="recorder">' +
+        '<div class="rec-top"><span class="rec-dot" aria-hidden="true"></span>Recording</div>' +
+        '<div class="timer" id="timer" aria-live="off">' + fmt(t.elapsed) + "</div>" +
+        '<div class="levels" aria-hidden="true">' + bars + "</div>" +
+        '<div class="rec-actions">' +
+          '<button type="button" class="round ghost" id="cancel-rec" aria-label="Cancel recording">' + ic("x", 24) + "</button>" +
+          '<button type="button" class="round stop" id="stop-rec" aria-label="Stop and transcribe">' + ic("stop", 26) + "</button>" +
+        "</div>" +
+        '<div class="rec-hint">Tap the square to stop and transcribe</div>' +
+      "</div>";
+    } else if (t.phase === "processing") {
+      h += '<div class="recorder">' +
+        '<span class="spinner"></span>' +
+        '<div class="rec-label">Preparing transcript…</div>' +
+        '<div class="rec-hint">Your recording is saved on the phone</div>' +
+        '<div class="card" style="width:100%;text-align:left" aria-hidden="true"><span class="sk sk-line" style="width:92%"></span><span class="sk sk-line" style="width:74%"></span><span class="sk sk-line" style="width:48%"></span></div>' +
+      "</div>";
+    } else if (t.phase === "error") {
+      h += errorCard("Transcription failed", "Your recording is saved — you can try again.", '<button type="button" class="btn ghost small" id="type-instead">Type instead</button><button type="button" class="btn primary small" id="retry-transcribe">Retry</button>');
+    } else if (t.phase === "manual") {
+      h += '<div class="card">' +
+        '<h3>Type what you said</h3>' +
+        '<textarea class="field" id="manual" placeholder="Type your transcript…" aria-label="Transcript text">' + esc(t.manual) + "</textarea>" +
+        '<div class="row-end"><button type="button" class="btn ghost small" id="manual-cancel">Cancel</button><button type="button" class="btn primary small" id="manual-save"' + (t.manual.trim() ? "" : " disabled") + ">Save</button></div>" +
+      "</div>";
+    } else if (t.phase === "result" && t.result) {
+      h += '<div class="card">' +
+        '<div class="field-label" style="margin:0"><label for="transcript">Transcript</label><span class="small muted tabular">' + (t.result.dur ? fmt(t.result.dur) + " audio" : "Typed") + "</span></div>" +
+        '<textarea class="field" id="transcript" aria-label="Transcript" style="min-height:120px">' + esc(t.result.text) + "</textarea>" +
+        '<div class="player-actions" style="flex-wrap:wrap;margin:0;gap:4px">' +
+          '<button type="button" class="btn tonal small" id="copy">' + ic("copy", 18) + "Copy</button>" +
+          '<button type="button" class="btn ghost small" data-share="transcribe:' + t.result.id + '">' + ic("share", 18) + "Share</button>" +
+          '<button type="button" class="btn ghost small" id="regen">' + ic("refresh", 18) + "Regenerate</button>" +
+          '<button type="button" class="btn ghost small danger-text" id="delete-transcript">' + ic("trash", 18) + "Delete</button>" +
+        "</div>" +
+      "</div>";
+      h += recentList("transcribe");
+    }
+    return h;
+  }
+
+  function appbar() {
+    var titles = { speak: "Speak", sing: "Sing", transcribe: "Transcribe" };
+    var h = "<h1>" + titles[state.tab] + '</h1><span class="spacer"></span>';
+    if (state.tab !== "transcribe") {
+      h += '<div class="lang" role="group" aria-label="Language">' +
+        '<button type="button" data-lang="english" aria-pressed="' + (state.lang === "english") + '">EN</button>' +
+        '<button type="button" data-lang="spanish" aria-pressed="' + (state.lang === "spanish") + '">ES</button>' +
+      "</div>";
+    }
+    return h;
+  }
+
+  function nav() {
+    var tabs = [["speak", "speaker", "Speak"], ["sing", "music", "Sing"], ["transcribe", "mic", "Transcribe"]];
+    return tabs.map(function (t) {
+      var on = state.tab === t[0];
+      return '<button type="button" role="tab" aria-selected="' + on + '" data-tab="' + t[0] + '"><span class="pill">' + ic(t[1], 22) + "</span>" + t[2] + "</button>";
+    }).join("");
+  }
+
+  function render() {
+    document.body.setAttribute("data-variant", state.variant);
+    var seg = document.querySelectorAll("#variants button");
+    for (var i = 0; i < seg.length; i++) seg[i].setAttribute("aria-pressed", String(seg[i].dataset.variant === state.variant));
+    document.getElementById("simulate").setAttribute("aria-pressed", String(state.simulateError));
+    document.getElementById("appbar").innerHTML = appbar();
+    var content = document.getElementById("content");
+    var top = content.scrollTop;
+    content.innerHTML = state.tab === "speak" ? composer(state.speak, "speak") : state.tab === "sing" ? composer(state.sing, "sing") : transcribeView();
+    content.scrollTop = top;
+    document.getElementById("nav").innerHTML = nav();
+    save();
+  }
+
+  /* ---------- playback ---------- */
+  function stopPlayback() {
+    clearInterval(rt.playTimer); rt.playTimer = null;
+    rt.playing = null; rt.pos = 0; rt.clip = null;
+  }
+  function togglePlay(tab, id) {
+    if (rt.playing === id) { stopPlayback(); render(); return; }
+    stopPlayback();
+    var c = clipById(tab, id);
+    if (!c) return;
+    var s = state[tab];
+    var inRecent = s.recent.some(function (x) { return x.id === id; });
+    if (inRecent) {
+      if (s.result && s.result.id !== id) s.recent.unshift(s.result);
+      s.recent = s.recent.filter(function (x) { return x.id !== id; });
+      s.result = c;
+    }
+    rt.playing = id; rt.pos = 0; rt.clip = c;
+    render();
+    rt.playTimer = setInterval(function () {
+      rt.pos += 0.1;
+      if (rt.pos >= c.dur) { stopPlayback(); render(); return; }
+      paintPlayer();
+    }, 100);
+  }
+  function paintPlayer() {
+    var c = rt.clip; if (!c) return;
+    var el = document.querySelector('.card.player[data-clip="' + c.id + '"]');
+    if (!el) return;
+    var pct = Math.min(100, rt.pos / c.dur * 100);
+    var bars = el.querySelectorAll(".wave i");
+    for (var i = 0; i < bars.length; i++) bars[i].className = (i / bars.length * 100 < pct) ? "on" : "";
+    var t = el.querySelector(".time");
+    if (t) t.textContent = fmt(rt.pos) + " / " + fmt(c.dur);
+  }
+
+  /* ---------- generate ---------- */
+  function generate(kind) {
+    var s = state[kind];
+    var text = (kind === "sing" ? s.lyrics : s.text).trim();
+    if (s.busy || !text) return;
+    var lang = state.lang;
+    s.busy = true; s.error = null;
+    render();
+    setTimeout(function () {
+      s.busy = false;
+      if (state.simulateError) {
+        s.error = "Couldn't reach Voice Lab at 192.168.1.21 — check you're on the home Wi-Fi.";
+        render();
+        return;
+      }
+      var clip = { id: kind[0] + Date.now(), text: text, voice: s.voice, lang: lang, dur: durFor(text), when: "just now", seed: seedFor(text) };
+      if (kind === "sing") clip.tune = s.tune;
+      if (s.result) s.recent.unshift(s.result);
+      s.result = clip;
+      render();
+      toast("Clip ready", (LABEL[clip.voice] || clip.voice) + " · " + fmt(clip.dur) + " · " + clip.lang);
+    }, kind === "sing" ? 1800 : 1400);
+  }
+
+  function openClip(tab, id) {
+    var s = state[tab];
+    if (s.result && s.result.id === id) return;
+    var c = clipById(tab, id);
+    if (!c) return;
+    if (rt.playing === id) stopPlayback();
+    if (s.result) s.recent.unshift(s.result);
+    s.recent = s.recent.filter(function (x) { return x.id !== id; });
+    s.result = c;
+    if (tab === "transcribe") s.phase = "result";
+    render();
+  }
+
+  function removeClip(tab, id) {
+    var s = state[tab];
+    var snap = { tab: tab, result: s.result, recent: s.recent.slice(), phase: s.phase };
+    if (rt.playing === id) stopPlayback();
+    if (s.result && s.result.id === id) {
+      s.result = s.recent.length ? s.recent.shift() : null;
+      if (tab === "transcribe" && !s.result) s.phase = "idle";
+    } else {
+      s.recent = s.recent.filter(function (x) { return x.id !== id; });
+    }
+    render();
+    toast(tab === "transcribe" ? "Transcript deleted" : "Clip deleted", "Removed from Recent", "Undo", function () {
+      var t = state[snap.tab];
+      t.result = snap.result; t.recent = snap.recent;
+      if (snap.tab === "transcribe") t.phase = snap.phase;
+      render();
+    });
+  }
+
+  /* ---------- transcribe ---------- */
+  function startRecord() {
+    var t = state.transcribe;
+    if (!t.permission) { t.phase = "rationale"; render(); return; }
+    beginRecording();
+  }
+  function beginRecording() {
+    var t = state.transcribe;
+    t.permission = true; t.phase = "recording"; t.elapsed = 0; t.error = null;
+    render();
+    clearInterval(rt.recTimer);
+    rt.recTimer = setInterval(function () {
+      t.elapsed += 1;
+      var el = document.getElementById("timer");
+      if (el) el.textContent = fmt(t.elapsed);
+    }, 1000);
+  }
+  function stopRecording() {
+    clearInterval(rt.recTimer); rt.recTimer = null;
+    state.transcribe.audioDur = Math.max(1, state.transcribe.elapsed);
+    runTranscribe();
+  }
+  function discardRecording() {
+    clearInterval(rt.recTimer); rt.recTimer = null;
+    var t = state.transcribe;
+    t.phase = "idle"; t.elapsed = 0;
+    render();
+  }
+  function runTranscribe() {
+    var t = state.transcribe;
+    t.phase = "processing"; t.error = null;
+    render();
+    clearTimeout(rt.trTimer);
+    rt.trTimer = setTimeout(function () {
+      if (state.simulateError) {
+        t.phase = "error";
+        t.error = "Transcription failed — your recording is saved.";
+        render();
+        return;
+      }
+      var i = (t.result ? 1 : 0) + t.recent.length;
+      var clip = { id: "t" + Date.now(), text: SAMPLE_TRANSCRIPTS[i % SAMPLE_TRANSCRIPTS.length], dur: t.audioDur || 3.2, when: "just now" };
+      if (t.result) t.recent.unshift(t.result);
+      t.result = clip;
+      t.phase = "result";
+      render();
+      toast("Transcript ready", fmt(clip.dur) + " audio");
+    }, 1400);
+  }
+  function saveManual() {
+    var t = state.transcribe;
+    var text = t.manual.trim();
+    if (!text) return;
+    var clip = { id: "m" + Date.now(), text: text, dur: 0, when: "just now" };
+    if (t.result) t.recent.unshift(t.result);
+    t.result = clip; t.phase = "result"; t.manual = "";
+    render();
+    toast("Transcript saved", "Typed by hand");
+  }
+
+  /* ---------- menu, dialog, toast ---------- */
+  var menuEl = document.getElementById("menu");
+  var scrim = document.getElementById("scrim");
+  var toastEl = document.getElementById("toast");
+
+  function openMenu(key) {
+    rt.menu = key;
+    render();
+    var trig = document.querySelector('[data-menu="' + key + '"]');
+    if (!trig) { rt.menu = null; return; }
+    var tab = key.split(":")[0];
+    var html = "";
+    if (tab === "transcribe") html += '<button type="button" class="menu-item" role="menuitem" data-act="copy">' + ic("copy", 18) + "Copy</button>";
+    html += '<button type="button" class="menu-item" role="menuitem" data-act="share">' + ic("share", 18) + "Share</button>";
+    html += '<div class="menu-sep" role="separator"></div>';
+    html += '<button type="button" class="menu-item" role="menuitem" data-act="delete" data-intent="danger">' + ic("trash", 18) + "Delete</button>";
+    menuEl.innerHTML = html;
+    var r = trig.getBoundingClientRect();
+    menuEl.removeAttribute("hidden");
+    var mw = menuEl.offsetWidth, mh = menuEl.offsetHeight;
+    menuEl.style.top = Math.max(8, Math.min(window.innerHeight - mh - 8, r.bottom + 4)) + "px";
+    menuEl.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw)) + "px";
+    var first = menuEl.querySelector(".menu-item");
+    if (first) first.focus();
+  }
+  function closeMenu(refocus) {
+    if (rt.menu === null) return;
+    var key = rt.menu;
+    rt.menu = null;
+    menuEl.setAttribute("hidden", "");
+    render();
+    if (refocus !== false) {
+      var t = document.querySelector('[data-menu="' + key + '"]');
+      if (t) t.focus();
+    }
+  }
+  menuEl.addEventListener("click", function (e) {
+    var item = e.target.closest(".menu-item");
+    if (!item || rt.menu === null) return;
+    var act = item.dataset.act;
+    var key = rt.menu;
+    closeMenu(false);
+    var p = key.split(":");
+    var tab = p[0], id = p.slice(1).join(":");
+    var clip = clipById(tab, id);
+    if (!clip) return;
+    if (act === "copy") copyText(clip.text);
+    if (act === "share") shareClip(clip);
+    if (act === "delete") removeClip(tab, id);
+  });
+
+  function openDialog() {
+    rt.dialog = true;
+    scrim.removeAttribute("hidden");
+    document.getElementById("keep-rec").focus();
+  }
+  function closeDialog(refocus) {
+    rt.dialog = false;
+    scrim.setAttribute("hidden", "");
+    if (refocus !== false) {
+      var b = document.getElementById("cancel-rec");
+      if (b) b.focus();
+    }
+  }
+  document.getElementById("keep-rec").addEventListener("click", function () { closeDialog(); });
+  document.getElementById("discard-rec").addEventListener("click", function () { closeDialog(false); discardRecording(); });
+  scrim.addEventListener("click", function (e) { if (e.target === scrim) closeDialog(); });
+
+  function toast(title, body, actionLabel, action) {
+    var html = ic("check", 18) + '<div class="toast-text"><strong>' + esc(title) + "</strong>" + (body ? "<span>" + esc(body) + "</span>" : "") + "</div>";
+    if (actionLabel) html += '<button type="button" class="toast-action" id="toast-action">' + esc(actionLabel) + "</button>";
+    toastEl.innerHTML = html;
+    toastEl.removeAttribute("hidden");
+    if (actionLabel && action) {
+      var b = document.getElementById("toast-action");
+      if (b) b.addEventListener("click", function () {
+        toastEl.setAttribute("hidden", "");
+        clearTimeout(rt.toastTimer);
+        action();
+      });
+    }
+    clearTimeout(rt.toastTimer);
+    rt.toastTimer = setTimeout(function () { toastEl.setAttribute("hidden", ""); }, 4000);
+  }
+  function copyText(text) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text); } catch (e) {}
+    toast("Copied", "Copied to the clipboard");
+  }
+  function shareClip(clip) {
+    var name = "voicelab-" + (clip.voice || "recording") + "-" + Math.round(clip.dur) + "s.wav";
+    toast("Share sheet", name + " · audio/wav");
+  }
+
+  /* ---------- events ---------- */
+  var content = document.getElementById("content");
+  content.addEventListener("click", function (e) {
+    var el;
+    if ((el = e.target.closest("[data-play]"))) { var t = state.tab; if (t !== "transcribe") togglePlay(t, el.dataset.play); return; }
+    if ((el = e.target.closest("[data-open]"))) { openClip(state.tab, el.dataset.open); return; }
+    if ((el = e.target.closest("[data-copy]"))) { var c = clipById("transcribe", el.dataset.copy); if (c) copyText(c.text); return; }
+    if ((el = e.target.closest("[data-share]"))) {
+      var p = el.dataset.share.split(":");
+      var shTab = p[0], c2 = clipById(shTab, p.slice(1).join(":"));
+      if (c2) shareClip(c2);
+      return;
+    }
+    if ((el = e.target.closest("[data-voice]"))) {
+      if (state.tab === "speak" || state.tab === "sing") { state[state.tab].voice = el.dataset.voice; render(); }
+      return;
+    }
+    if ((el = e.target.closest("[data-tune]"))) { state.sing.tune = el.dataset.tune; render(); return; }
+    if (e.target.closest("#generate") || e.target.closest("#retry-gen")) { if (state.tab !== "transcribe") generate(state.tab); return; }
+    if (e.target.closest("#record")) { startRecord(); return; }
+    if (e.target.closest("#allow")) { beginRecording(); return; }
+    if (e.target.closest("#stop-rec")) { stopRecording(); return; }
+    if (e.target.closest("#cancel-rec")) {
+      if (state.transcribe.elapsed >= 2) openDialog();
+      else discardRecording();
+      return;
+    }
+    if (e.target.closest("#retry-transcribe") || e.target.closest("#regen")) { runTranscribe(); return; }
+    if (e.target.closest("#copy")) { if (state.transcribe.result) copyText(state.transcribe.result.text); return; }
+    if (e.target.closest("#delete-transcript")) { if (state.transcribe.result) removeClip("transcribe", state.transcribe.result.id); return; }
+    if (e.target.closest("#type-instead")) { state.transcribe.phase = "manual"; render(); return; }
+    if (e.target.closest("#manual-cancel")) { state.transcribe.phase = "idle"; render(); return; }
+    if (e.target.closest("#manual-save")) { saveManual(); return; }
+  });
+
+  content.addEventListener("input", function (e) {
+    var el = e.target;
+    if (el.id === "speak-text") { state.speak.text = el.value; syncComposer(el, 2000, state.speak.busy); }
+    else if (el.id === "sing-text") { state.sing.lyrics = el.value; syncComposer(el, 1000, state.sing.busy); }
+    else if (el.id === "transcript" && state.transcribe.result) { state.transcribe.result.text = el.value; }
+    else if (el.id === "manual") {
+      state.transcribe.manual = el.value;
+      var b = document.getElementById("manual-save");
+      if (b) b.disabled = !el.value.trim();
+    }
+  });
+  function syncComposer(el, max, busy) {
+    var c = document.getElementById("counter");
+    if (c) { c.textContent = el.value.length + " / " + max; c.classList.toggle("at-max", el.value.length >= max); }
+    var g = document.getElementById("generate");
+    if (g) g.disabled = !el.value.trim() || busy;
+  }
+
+  document.getElementById("appbar").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-lang]");
+    if (!b) return;
+    state.lang = b.dataset.lang;
+    if (VOICES[state.lang].indexOf(state.speak.voice) < 0) state.speak.voice = VOICES[state.lang][0];
+    render();
+  });
+
+  document.getElementById("nav").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-tab]");
+    if (!b || b.dataset.tab === state.tab) return;
+    stopPlayback();
+    state.tab = b.dataset.tab;
+    render();
+    document.getElementById("content").scrollTop = 0;
+  });
+
+  document.addEventListener("click", function (e) {
+    var trig = e.target.closest("[data-menu]");
+    if (trig) {
+      if (rt.menu === trig.dataset.menu) closeMenu();
+      else openMenu(trig.dataset.menu);
+      return;
+    }
+    if (!e.target.closest("#menu") && rt.menu !== null) closeMenu();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      if (rt.dialog) { closeDialog(); return; }
+      if (rt.menu !== null) { closeMenu(); return; }
+    }
+    if (rt.menu !== null && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      var items = Array.prototype.slice.call(menuEl.querySelectorAll(".menu-item"));
+      var i = items.indexOf(document.activeElement);
+      var next = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      items[next].focus();
+    }
+  });
+
+  document.getElementById("variants").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-variant]");
+    if (!b) return;
+    state.variant = b.dataset.variant;
+    render();
+  });
+  document.getElementById("simulate").addEventListener("click", function () {
+    state.simulateError = !state.simulateError;
+    render();
+  });
+  document.getElementById("reset").addEventListener("click", function () {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    stopPlayback(); clearInterval(rt.recTimer); clearTimeout(rt.trTimer); clearTimeout(rt.toastTimer);
+    state = seed(); rt.menu = null; rt.undo = null;
+    menuEl.setAttribute("hidden", ""); scrim.setAttribute("hidden", ""); toastEl.setAttribute("hidden", "");
+    render();
+    setTimeout(function () { state.loading = false; render(); }, 600);
+  });
+
+  render();
+  setTimeout(function () { state.loading = false; render(); }, 600);
+})();
+</script>
+</body>
+</html>

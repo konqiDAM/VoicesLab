@@ -1,0 +1,1202 @@
+{
+  "info": {
+    "_postman_id": "3e2372ed-d69b-49a1-89c8-31e00eeb01bb",
+    "name": "Voice Lab API — Pocket/Phonon TTS + STT + CHIMERA (CT 110)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "All CT 110 voice-lab HTTP APIs in one Postman collection (LAN-only, unauthenticated, no TLS). Pocket/Phonon TTS: http://voice-lab.homelab.konqi.fyi:5000 (GET /health, GET /voices?language=english|spanish, POST /generate -> 24 kHz WAV). STT: http://voice-lab.homelab.konqi.fyi:5002 (GET /health, POST /transcribe with raw audio bytes -> JSON text). CHIMERA TTS: http://voice-lab.homelab.konqi.fyi:5003 (GET /health, GET /voices?language=english|spanish, GET /tunes, POST /generate talk -> 48 kHz WAV, POST /sing lyrics+tune -> 48 kHz WAV). Samples: voice-lab-api-samples/hello-en.wav and hola-es.wav (select as raw binary body for the STT request). Local copies: CT 104 /home/agent/voice-lab-api.postman.collection.json and /home/agent/voice-lab-api.md; Samba \\\\192.168.1.14\\Archivos\\backup\\voice-lab-api.postman.collection.json + voice-lab-api-README.md + voice-lab-api-samples/. Full human docs: /home/agent/docs/18-voice-lab.md (CT 104). The CT 104 Telegram bot's /send endpoint is loopback-only at 127.0.0.1:8877 and is not part of this LAN collection; see docs/13-telegram-bot.md."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://voice-lab.homelab.konqi.fyi:5000",
+      "type": "string"
+    },
+    {
+      "key": "sttBaseUrl",
+      "value": "http://voice-lab.homelab.konqi.fyi:5002",
+      "type": "string"
+    },
+    {
+      "key": "chimeraBaseUrl",
+      "value": "http://voice-lab.homelab.konqi.fyi:5003",
+      "type": "string"
+    },
+    {
+      "key": "voiceLabHost",
+      "value": "voice-lab.homelab.konqi.fyi",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 · Health (all services)",
+      "description": "Health checks for the three CT 110 voice-lab services. All unauthenticated and LAN-only.",
+      "item": [
+        {
+          "name": "Pocket/Phonon TTS health (${{baseUrl}}/health)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('healthy', function () { pm.expect(pm.response.json().status).to.eql('healthy'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "STT health (${{sttBaseUrl}}/health)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{sttBaseUrl}}/health",
+              "host": [
+                "{{sttBaseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('healthy', function () { pm.expect(pm.response.json().status).to.eql('healthy'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CHIMERA health (${{chimeraBaseUrl}}/health)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/health",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('healthy', function () { pm.expect(pm.response.json().status).to.eql('healthy'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 · Pocket / Phonon TTS (:5000)",
+      "description": "Unified voice API on http://voice-lab.homelab.konqi.fyi:5000. JSON in -> RIFF WAV out; serialized; unauthenticated LAN-only.",
+      "item": [
+        {
+          "name": "List voices — English",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/voices?language=english",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "voices"
+              ],
+              "query": [
+                {
+                  "key": "language",
+                  "value": "english"
+                }
+              ]
+            },
+            "description": "Live catalog for English Pocket/Phonon voices + allowed model names/tiers."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('voices is array and includes eve', function () { var j = pm.response.json(); pm.expect(j.voices).to.be.an('array'); pm.expect(j.voices).to.include('eve'); });",
+                  "pm.test('models is array and includes english', function () { var j = pm.response.json(); pm.expect(j.models).to.be.an('array'); pm.expect(j.models).to.include('english'); });",
+                  "pm.test('has default_model/default_tier/tiers', function () { var j = pm.response.json(); pm.expect(j).to.have.keys(['voices','models','default_model','tiers','default_tier']); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List voices — Spanish",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/voices?language=spanish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "voices"
+              ],
+              "query": [
+                {
+                  "key": "language",
+                  "value": "spanish"
+                }
+              ]
+            },
+            "description": "Spanish voices route to Phonon (candela, borja)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('voices includes candela and borja', function () { var j = pm.response.json(); pm.expect(j.voices).to.include('candela'); pm.expect(j.voices).to.include('borja'); });",
+                  "pm.test('models includes spanish', function () { pm.expect(pm.response.json().models).to.include('spanish'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Synthesize EN — eve (service default model)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hello from the Voice Lab API. This is a short test.\",\n  \"voice\": \"eve\",\n  \"language\": \"english\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "POST /generate JSON {text, voice[, language][, model]} -> 24 kHz mono 16-bit PCM WAV (audio/wav). Engine default English model is the unit env POCKET_ENGLISH_MODEL (fast tier)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type is audio/wav', function () { pm.expect(pm.response.headers.get('Content-Type')).to.eql('audio/wav'); });",
+                  "pm.test('body is not empty', function () { pm.expect(pm.response.responseSize).to.be.above(1000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Synthesize ES — candela (Phonon Spanish)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hola desde la API de Voice Lab. Esta es una prueba corta.\",\n  \"voice\": \"candela\",\n  \"language\": \"spanish\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Spanish generation routes to Phonon 40m-es."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type is audio/wav', function () { pm.expect(pm.response.headers.get('Content-Type')).to.eql('audio/wav'); });",
+                  "pm.test('body is not empty', function () { pm.expect(pm.response.responseSize).to.be.above(1000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Synthesize EN — full model (100M)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hello with the full 100M English model.\",\n  \"voice\": \"eve\",\n  \"language\": \"english\",\n  \"model\": \"full\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "model accepts tier aliases (full/fast/faster/lightning) or raw model names for English; see GET /voices?language=english."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type is audio/wav', function () { pm.expect(pm.response.headers.get('Content-Type')).to.eql('audio/wav'); });",
+                  "pm.test('body is not empty', function () { pm.expect(pm.response.responseSize).to.be.above(1000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Synthesize ES — tier alias collapses to Spanish",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hola con alias fast.\",\n  \"voice\": \"candela\",\n  \"language\": \"spanish\",\n  \"model\": \"fast\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Any tier alias with language spanish collapses to the Spanish model."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type is audio/wav', function () { pm.expect(pm.response.headers.get('Content-Type')).to.eql('audio/wav'); });",
+                  "pm.test('body is not empty', function () { pm.expect(pm.response.responseSize).to.be.above(1000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — empty text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"\",\n  \"voice\": \"eve\",\n  \"language\": \"english\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('empty text'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — unknown voice (lola removed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"hi\",\n  \"voice\": \"lola\",\n  \"language\": \"spanish\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "lola was removed from the Spanish catalog; current Spanish voices are candela and borja."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('unknown voice for spanish: lola'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — unknown model for language",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/generate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"hi\",\n  \"voice\": \"eve\",\n  \"language\": \"english\",\n  \"model\": \"turbo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('unknown model for english: turbo'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Speech-to-Text STT (:5002)",
+      "description": "Parakeet TDT 0.6B v3 int8 (sherpa-onnx) on http://voice-lab.homelab.konqi.fyi:5002. Raw audio -> JSON transcript. Unauthenticated LAN-only.",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{sttBaseUrl}}/health",
+              "host": [
+                "{{sttBaseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('healthy', function () { pm.expect(pm.response.json().status).to.eql('healthy'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transcribe audio — raw binary sample",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{sttBaseUrl}}/transcribe",
+              "host": [
+                "{{sttBaseUrl}}"
+              ],
+              "path": [
+                "transcribe"
+              ]
+            },
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": ""
+              }
+            },
+            "description": "POST raw audio bytes (no multipart; any ffmpeg-decodable format: WAV, Ogg/Opus, MP3...). Body -> binary: choose `voice-lab-api-samples/hello-en.wav` (or hola-es.wav) from Samba: \\\\192.168.1.14\\Archivos\\backup\\voice-lab-api-samples\\. Success: 200 JSON {text, duration_s, elapsed_ms}. Max body 25 MiB."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('response has text string', function () { var j = pm.response.json(); pm.expect(j.text).to.be.a('string'); pm.expect(j.duration_s).to.be.a('number'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — empty body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{sttBaseUrl}}/transcribe",
+              "host": [
+                "{{sttBaseUrl}}"
+              ],
+              "path": [
+                "transcribe"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": ""
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('empty audio'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — invalid audio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{sttBaseUrl}}/transcribe",
+              "host": [
+                "{{sttBaseUrl}}"
+              ],
+              "path": [
+                "transcribe"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "not audio"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('invalid audio'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · CHIMERA talk (:5003)",
+      "description": "CHIMERA physical-modelling TTS talk API on http://voice-lab.homelab.konqi.fyi:5003 (unauthenticated LAN-only). Serialized; max text 2000 chars; timeout 180 s.",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/health",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('healthy', function () { pm.expect(pm.response.json().status).to.eql('healthy'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List voices — English",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/voices?language=english",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "voices"
+              ],
+              "query": [
+                {
+                  "key": "language",
+                  "value": "english"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('3 voices', function () { var v = pm.response.json().voices; pm.expect(v).to.eql(['chimera_male','chimera_female','chimera_child']); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List voices — Spanish",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/voices?language=spanish",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "voices"
+              ],
+              "query": [
+                {
+                  "key": "language",
+                  "value": "spanish"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('3 voices', function () { var v = pm.response.json().voices; pm.expect(v).to.eql(['chimera_male','chimera_female','chimera_child']); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get tunes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/tunes",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "tunes"
+              ]
+            },
+            "description": "Tunes available for POST /sing."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('6 tunes and default joyful', function () { var j = pm.response.json(); pm.expect(j.tunes).to.eql(['joyful','somber','playful','gentle','dreamy','twinkle']); pm.expect(j.default_tune).to.eql('joyful'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Synthesize speech EN — chimera_female",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/generate",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hello from CHIMERA.\",\n  \"voice\": \"chimera_female\",\n  \"language\": \"english\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "CHIMERA talk: JSON {text <=2000, voice chimera_male|chimera_female|chimera_child, language english|spanish} -> 48 kHz mono 16-bit PCM WAV. API voices are base names (bot UI adds _en/_es suffixes)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type is audio/wav', function () { pm.expect(pm.response.headers.get('Content-Type')).to.eql('audio/wav'); });",
+                  "pm.test('body is not empty', function () { pm.expect(pm.response.responseSize).to.be.above(1000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Synthesize speech ES — chimera_male",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/generate",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hola desde CHIMERA.\",\n  \"voice\": \"chimera_male\",\n  \"language\": \"spanish\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type is audio/wav', function () { pm.expect(pm.response.headers.get('Content-Type')).to.eql('audio/wav'); });",
+                  "pm.test('body is not empty', function () { pm.expect(pm.response.responseSize).to.be.above(1000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — empty text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/generate",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"\",\n  \"voice\": \"chimera_male\",\n  \"language\": \"english\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('empty text'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — unknown voice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/generate",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"hi\",\n  \"voice\": \"nope\",\n  \"language\": \"english\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('unknown voice: nope'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — unknown language",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/generate",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "generate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"hi\",\n  \"voice\": \"chimera_male\",\n  \"language\": \"klingon\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('unknown language: klingon'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 · CHIMERA singing (:5003)",
+      "description": "CHIMERA singing API on http://voice-lab.homelab.konqi.fyi:5003. Tunes: joyful, somber, playful, gentle, dreamy, twinkle (default joyful). Unauthenticated LAN-only.",
+      "item": [
+        {
+          "name": "Sing EN — joyful / chimera_female",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/sing",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "sing"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lyrics\": \"Hello there my friend, sing with me again.\",\n  \"voice\": \"chimera_female\",\n  \"language\": \"english\",\n  \"tune\": \"joyful\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "CHIMERA singing: {lyrics <=1000, voice, language, tune? default joyful} -> 48 kHz mono 16-bit PCM WAV. Fits syllables to tune phrases via the repo fit algorithm and runs `chimera render notes`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type is audio/wav', function () { pm.expect(pm.response.headers.get('Content-Type')).to.eql('audio/wav'); });",
+                  "pm.test('body is not empty', function () { pm.expect(pm.response.responseSize).to.be.above(1000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sing ES — gentle / chimera_male",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/sing",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "sing"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lyrics\": \"Hola mi amigo, canta conmigo.\",\n  \"voice\": \"chimera_male\",\n  \"language\": \"spanish\",\n  \"tune\": \"gentle\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Content-Type is audio/wav', function () { pm.expect(pm.response.headers.get('Content-Type')).to.eql('audio/wav'); });",
+                  "pm.test('body is not empty', function () { pm.expect(pm.response.responseSize).to.be.above(1000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — empty lyrics",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/sing",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "sing"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lyrics\": \"\",\n  \"voice\": \"chimera_male\",\n  \"language\": \"english\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('empty lyrics'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Error 400 — unknown tune",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{chimeraBaseUrl}}/sing",
+              "host": [
+                "{{chimeraBaseUrl}}"
+              ],
+              "path": [
+                "sing"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lyrics\": \"hi\",\n  \"voice\": \"chimera_male\",\n  \"language\": \"english\",\n  \"tune\": \"bogus\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('error message', function () { pm.expect(pm.response.json().error).to.eql('unknown tune: bogus'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
